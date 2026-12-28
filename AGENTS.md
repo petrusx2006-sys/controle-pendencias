@@ -20,5 +20,5 @@
 - Keep organizer client filtering in a browser-safe search helper that normalizes phone and CPF digits, so formatted and unformatted queries behave consistently without extra data requests.
 - Document imports into existing rounds are applied directly to Cloud with a persisted import marker; retain a dedicated transcription module for validation, never replay imports on page load.
 - Client-link share images use a dedicated 1200×630 CDN logo rendition in leaf-route metadata with an absolute published-origin URL so messaging crawlers can fetch a small image without reading private client data.
-- The external sync API verifies SYNC_SECRET before dynamically loading the admin client; products, clients, and items merge by stable ID or normalized name/product+type without deleting local data, and a service-role-only transaction checks the state version and commits orders plus contacts atomically.
 - Store per-client shipping alternatives in the app_state client JSON and keep the legacy single-freight field as the no-options fallback; the WhatsApp charge projection numbers alternatives and excludes tax and L/M labels without changing internal order totals.
+

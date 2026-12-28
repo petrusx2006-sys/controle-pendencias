@@ -16,11 +16,11 @@ export const Route = createFileRoute("/cadastro/$token")({
       { name: "description", content: "Cadastro para entrega" },
       { property: "og:title", content: "Cadastro para entrega" },
       { property: "og:description", content: "Cadastro para entrega" },
-      { property: "og:image", content: `https://controlerateios.lovable.app${shareLogo.url}` },
+      { property: "og:image", content: shareLogo.url },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
       { property: "og:image:alt", content: "Logo" },
-      { name: "twitter:image", content: `https://controlerateios.lovable.app${shareLogo.url}` },
+      { name: "twitter:image", content: shareLogo.url },
       { name: "twitter:title", content: "Cadastro para entrega" },
       { name: "twitter:description", content: "Cadastro para entrega" },
       { property: "og:type", content: "website" },
@@ -285,3 +285,4 @@ function ExtrasForm({ token, branded }: { token: string; branded: boolean }) {
     </section>
   );
 }
+
