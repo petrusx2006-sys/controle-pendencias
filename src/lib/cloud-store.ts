@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  getOrganizerContacts,
+  getOrganizerState,
+  saveOrganizerContacts,
+  saveOrganizerState,
+} from "./organizer.functions";
+import {
+  EMPTY_CONTACT_KEY, LEGACY_KEY, contactKey, importSecondRound, mergeContacts, migrateMixFees, seed, splitContacts,
+  type Data,
+} from "./store";
+
+export type SyncStatus = "loading" | "saving" | "saved" | "error" | "forbidden";
+
+const SAVE_DELAY = 700;
+const POLL_MS = 20000;
+
+function isUnauthorizedError(error: unknown) {
+  return error instanceof Error && error.message.includes("Acesso restrito");
+}
+
+// Pedidos ficam numa linha única na nuvem; CPF/endereço numa tabela por cliente,
+// que também recebe o que os clientes enviam pelo link geral.
+export function useCloudData(options?: { onUnauthorized?: () => void }) {
+  const fetchState = useServerFn(getOrganizerState);
+  const persistState = useServerFn(saveOrganizerState);
+  const fetchContacts = useServerFn(getOrganizerContacts);
+  const persistContacts = useServerFn(saveOrganizerContacts);
+  const fetchStateRef = useRef(fetchState);
+  const persistStateRef = useRef(persistState);
+  const fetchContactsRef = useRef(fetchContacts);
+  const persistContactsRef = useRef(persistContacts);
+  const onUnauthorizedRef = useRef(options?.onUnauthorized);
+  fetchStateRef.current = fetchState;
+  persistStateRef.current = persistState;
+  fetchContactsRef.current = fetchContacts;
+  persistContactsRef.current = persistContacts;
+  onUnauthorizedRef.current = options?.onUnauthorized;
+
+  const [data, setDataState] = useState<Data | null>(null);
+  const [status, setStatus] = useState<SyncStatus>("loading");
+  const latest = useRef<Data | null>(null);
+  const savedBlob = useRef<string | null>(null);
+  const savedContacts = useRef<Record<string, string>>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirty = useRef(false);
+  const saving = useRef(false);
+
+  const flush = useCallback(async () => {
+    const d = latest.current;
+    if (!d || saving.current) return;
+    saving.current = true;
+    dirty.current = false;
+    let failed = false;
+    setStatus("saving");
+    try {
+      const { blob, contacts } = splitContacts(d);
+      const blobStr = JSON.stringify(blob);
+      if (blobStr !== savedBlob.current) {
+        await persistStateRef.current({ data: { data: blob } });
+        savedBlob.current = blobStr;
+      }
+      const changed = contacts.filter((c) => (savedContacts.current[c.client_id] ?? EMPTY_CONTACT_KEY) !== contactKey(c));
+      if (changed.length) {
+        await persistContactsRef.current({ data: { contacts: changed } });
+        for (const c of changed) savedContacts.current[c.client_id] = contactKey(c);
+      }
+      setStatus(dirty.current ? "saving" : "saved");
+    } catch (e) {
+      console.error(e);
+      dirty.current = true;
+      failed = true;
+      if (isUnauthorizedError(e)) {
+        setStatus("forbidden");
+        onUnauthorizedRef.current?.();
+      } else {
+        setStatus("error");
+      }
+    } finally {
+      saving.current = false;
+      if (dirty.current && !failed) schedule();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const schedule = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), SAVE_DELAY);
+  }, [flush]);
+
+  const setData = useCallback((d: Data) => {
+    latest.current = d;
+    dirty.current = true;
+    setDataState(d);
+    setStatus("saving");
+    schedule();
+  }, [schedule]);
+
+  const refreshContacts = useCallback(async () => {
+    if (!latest.current || dirty.current || saving.current) return;
+    try {
+      const rows = await fetchContactsRef.current();
+      if (!rows || dirty.current || !latest.current) return;
+      const changed = rows.some((r) => savedContacts.current[r.client_id] !== contactKey(r));
+      if (!changed) return;
+      for (const r of rows) savedContacts.current[r.client_id] = contactKey(r);
+      const merged = mergeContacts(latest.current, rows);
+      latest.current = merged;
+      setDataState(merged);
+    } catch (e) {
+      if (isUnauthorizedError(e)) {
+        setStatus("forbidden");
+        onUnauthorizedRef.current?.();
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [savedState, rows] = await Promise.all([
+          fetchStateRef.current(),
+          fetchContactsRef.current(),
+        ]);
+        if (cancelled) return;
+        for (const r of rows) savedContacts.current[r.client_id] = contactKey(r);
+        let base: Data;
+        const first = !savedState;
+        if (savedState) {
+          base = savedState;
+        } else {
+          // Primeira vez na nuvem: aproveita o que estava salvo neste navegador.
+          const raw = localStorage.getItem(LEGACY_KEY);
+          base = raw ? (JSON.parse(raw) as Data) : seed();
+        }
+        base = migrateMixFees(importSecondRound(base));
+        const merged = mergeContacts(base, rows);
+        latest.current = merged;
+        if (!first) savedBlob.current = JSON.stringify(splitContacts(merged).blob);
+        setDataState(merged);
+        if (first) { dirty.current = true; await flush(); } else setStatus("saved");
+      } catch (e) {
+        if (cancelled) return;
+        console.error(e);
+        if (isUnauthorizedError(e)) {
+          setStatus("forbidden");
+          onUnauthorizedRef.current?.();
+        } else {
+          setStatus("error");
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [flush]);
+
+  useEffect(() => {
+    const id = setInterval(() => void refreshContacts(), POLL_MS);
+    const onFocus = () => void refreshContacts();
+    const onUnload = (e: BeforeUnloadEvent) => { if (dirty.current || saving.current) e.preventDefault(); };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("beforeunload", onUnload);
+    return () => { clearInterval(id); window.removeEventListener("focus", onFocus); window.removeEventListener("beforeunload", onUnload); };
+  }, [refreshContacts]);
+
+  return { data, setData, status, retry: flush };
+}
