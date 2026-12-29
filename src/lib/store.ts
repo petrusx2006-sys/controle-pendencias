@@ -5,6 +5,7 @@ export type Client = {
   id: string;
   name: string;
   createdAt?: string;
+  orderDate?: string;
   deliveryBusinessDays?: number | undefined;
   paymentStatus?: "pending" | "confirmed";
   cancelled?: boolean;

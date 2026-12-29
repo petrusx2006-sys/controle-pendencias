@@ -11,10 +11,23 @@ export function orderCalendarDate(value: string): string | null {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-export function groupOrdersByDate<T extends { createdAt?: string }>(orders: T[]): Map<string, T[]> {
+/** Datas sem hora são guardadas como dia de calendário, sem alterar a data de criação. */
+export function orderDateTimestamp(value: string): string | null {
+  const date = dateAtUtcMidnight(value);
+  if (!date) return null;
+  date.setUTCHours(12);
+  return date.toISOString();
+}
+
+export function orderDateOf(order: { orderDate?: string; createdAt?: string }): string | null {
+  if (order.orderDate && dateAtUtcMidnight(order.orderDate)) return order.orderDate;
+  return order.createdAt ? orderCalendarDate(order.createdAt) : null;
+}
+
+export function groupOrdersByDate<T extends { orderDate?: string; createdAt?: string }>(orders: T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const order of orders) {
-    const date = order.createdAt ? orderCalendarDate(order.createdAt) : null;
+    const date = orderDateOf(order);
     const key = date ?? "sem-data";
     const group = groups.get(key) ?? [];
     group.push(order);
@@ -55,7 +68,7 @@ function businessDay(date: Date): boolean {
   return weekday !== 0 && weekday !== 6 && !nationalHolidays.has(key.slice(5)) && key !== goodFriday(date.getUTCFullYear());
 }
 
-/** Conta a partir do dia seguinte ao cadastro, sem fins de semana ou feriados nacionais. */
+/** Conta a partir do dia seguinte ao pedido, sem fins de semana ou feriados nacionais. */
 export function orderDeadline(createdAt: string, businessDays: number, now = new Date()) {
   const start = orderCalendarDate(createdAt);
   const today = orderCalendarDate(now.toISOString());

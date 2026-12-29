@@ -48,4 +48,23 @@ describe("importação de mensagem", () => {
     expect(normalizeImportedPhone("+1 212 555 0100")).toBe("+1 212 555 0100");
     expect(normalizeImportedPhone("(55) 99999-9999")).toBe("(55) 99999-9999");
   });
+
+  it("lê itens antes dos dados, ignora valores e frete e separa cidade e UF", () => {
+    const draft = parseWhatsappMessage("*Pedido AB123*\nRealizei um pedido pelo site e quero fazer o pagamento.\n\n*Itens*\n6× Box 1 · Produto A · 60 mg (ampola): R$ 2.100,00\n2× Box 1 · Produto B · 20 mg: R$ 100,00\n1× Box Mix 1 · Taxa do Box Mix: R$ 350,00\n\nProdutos: R$ 2.550,00\nFrete: Grátis\n*Total: R$ 2.550,00*\n\n*Meus dados*\nNome: Pessoa Exemplo\nCPF: 000.000.000-00\nE-mail: pessoa@exemplo.test\nTelefone: (11) 99999-9999\n\n*Endereço de entrega*\nCEP: 12345-000\nRua: Rua Teste\nNúmero: 100\nBairro: Centro\nCidade: Cidade Exemplo/SP");
+    expect(draft).toMatchObject({ name: "Pessoa Exemplo", phone: "(11) 99999-9999", street: "Rua Teste", city: "Cidade Exemplo", state: "SP", unrecognized: [] });
+    expect(draft.items.map(({ name, quantity }) => ({ name, quantity }))).toEqual([
+      { name: "Box 1 · Produto A · 60 mg (ampola)", quantity: 6 },
+      { name: "Box 1 · Produto B · 20 mg", quantity: 2 },
+    ]);
+    const order = buildWhatsappOrder(draft, []);
+    expect(order.products.every((product) => product.price === null)).toBe(true);
+  });
+
+  it("utiliza o produto escolhido na tabela sem substituir seu preço", () => {
+    const draft = parseWhatsappMessage("Nome: Pessoa Exemplo\nItens:\n2× Nome diferente: R$ 999,00");
+    draft.items[0]!.productId = "catalog-1";
+    const result = buildWhatsappOrder(draft, [{ id: "catalog-1", name: "Nome da tabela", price: 17 }]);
+    expect(result.products).toEqual([{ id: "catalog-1", name: "Nome da tabela", price: 17 }]);
+    expect(result.client.items[0]).toMatchObject({ productId: "catalog-1", qty: 2 });
+  });
 });

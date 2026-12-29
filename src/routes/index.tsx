@@ -21,7 +21,7 @@ import { fetchCep } from "@/lib/cep";
 import { createClientPdf, downloadClientPdf } from "@/lib/client-pdf";
 import { useCloudData } from "@/lib/cloud-store";
 import { matchesClientSearch } from "@/lib/client-search";
-import { groupOrdersByDate, orderCalendarDate, orderDeadline } from "@/lib/order-date";
+import { groupOrdersByDate, orderDateOf, orderDateTimestamp, orderDeadline } from "@/lib/order-date";
 import { formatCep, formatPhone, onlyDigits } from "@/lib/cpf";
 import {
   brl, clientTotals, newClient, newRound, uid,
@@ -202,29 +202,32 @@ function OrganizerPanel({
 
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
   const allClients = data.rounds.flatMap((round) => round.clients);
-  const months = [...new Set(allClients.map((client) => client.createdAt ? orderCalendarDate(client.createdAt)?.slice(0, 7) : undefined).filter((month): month is string => Boolean(month)))].sort().reverse();
+  const months = [...new Set(allClients.map((client) => orderDateOf(client)?.slice(0, 7)).filter((month): month is string => Boolean(month)))].sort().reverse();
   const isDelivered = (client: Client) => client.items.length > 0 && client.items.every((item) => item.delivered);
   const pendingCount = allClients.filter((client) => !client.cancelled && !isDelivered(client)).length;
   const deliveredCount = allClients.filter((client) => !client.cancelled && isDelivered(client)).length;
   const cancelledCount = allClients.filter((client) => client.cancelled).length;
-  const hasUndated = allClients.some((client) => !client.createdAt || !orderCalendarDate(client.createdAt));
-  const addClient = (name: string) => {
-    if (!name) return;
-    const client = newClient(name);
+  const hasUndated = allClients.some((client) => !orderDateOf(client));
+  const addClient = (name: string, orderDate: string) => {
+    if (!name || !orderDateTimestamp(orderDate)) return;
+    const client = { ...newClient(name), orderDate };
     const first = data.rounds[0] ?? newRound("Pedidos");
     const updated = { ...first, clients: [...first.clients, client] };
     setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
-    setPeriod(orderCalendarDate(client.createdAt!)!.slice(0, 7));
+    setPeriod(orderDate.slice(0, 7));
     setClientOpen(false);
     setSection("orders");
   };
 
-  const importClient = (draft: WhatsappDraft) => {
+  const importClient = (draft: WhatsappDraft, orderDate: string) => {
+    if (!orderDateTimestamp(orderDate)) return;
     const first = data.rounds[0] ?? newRound("Pedidos");
-    const { client, products } = buildWhatsappOrder(draft, first.products);
+    const result = buildWhatsappOrder(draft, first.products);
+    const client = { ...result.client, orderDate };
+    const { products } = result;
     const updated = { ...first, products, clients: [...first.clients, client] };
     setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
-    setPeriod(orderCalendarDate(client.createdAt!)!.slice(0, 7));
+    setPeriod(orderDate.slice(0, 7));
     setClientOpen(false);
     setSection("orders");
   };
@@ -234,7 +237,7 @@ function OrganizerPanel({
       <OrganizerMenu onOrders={() => setSection("orders")} onAddClient={() => setClientOpen(true)} onProducts={() => setSection("products")} />
       <main className="mx-auto min-w-0 w-full max-w-6xl px-4 pb-8">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-4 border-b border-border py-4">
-        <div><h1 className="text-2xl font-semibold tracking-tight">Controle de pendências</h1><p className="text-sm text-muted-foreground">Pedidos organizados pela data de cadastro</p></div>
+        <div><h1 className="text-2xl font-semibold tracking-tight">Controle de pendências</h1><p className="text-sm text-muted-foreground">Pedidos organizados pela data do pedido</p></div>
         <div className="flex items-center gap-2">
           <span className={`text-xs ${status === "error" ? "text-destructive" : "text-muted-foreground"}`}>
             {STATUS_TEXT[status]} {status === "error" && <button className="underline" onClick={() => void retry()}>Tentar de novo</button>}
@@ -245,7 +248,7 @@ function OrganizerPanel({
       <Dialog open={clientOpen} onOpenChange={setClientOpen}>
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader><DialogTitle>Adicionar cliente</DialogTitle><DialogDescription>Digite o nome ou cole o formulário recebido pelo WhatsApp.</DialogDescription></DialogHeader>
-          <WhatsappImport onSave={importClient} onSaveName={addClient} />
+          <WhatsappImport onSave={importClient} onSaveName={addClient} products={data.rounds[0]?.products ?? []} />
         </DialogContent>
       </Dialog>
       {section === "products" ? (
@@ -351,10 +354,11 @@ function RoundView({
   const totals = round.clients.map((c) => clientTotals(c, round.products));
   const grand = totals.reduce((s, t) => s + t.total, 0);
   const clients = round.clients.filter((c) => {
-    const date = c.createdAt ? orderCalendarDate(c.createdAt) : null;
+    const date = orderDateOf(c);
     const delivered = c.items.length > 0 && c.items.every((item) => item.delivered);
     const inPeriod = period === "pendentes" ? (!c.cancelled && !delivered) : period === "entregues" ? (!c.cancelled && delivered) : period === "cancelados" ? Boolean(c.cancelled) : period === "sem-data" ? !date : date?.startsWith(period);
-    const deadline = c.createdAt && c.deliveryBusinessDays ? orderDeadline(c.createdAt, c.deliveryBusinessDays) : null;
+    const dateTimestamp = date ? orderDateTimestamp(date) : null;
+    const deadline = dateTimestamp && c.deliveryBusinessDays ? orderDeadline(dateTimestamp, c.deliveryBusinessDays) : null;
     const matchesStatus = !orderFilter || (orderFilter === "overdue" ? Boolean(deadline?.overdue && !delivered && !c.cancelled) : orderFilter === "confirmed" ? c.paymentStatus === "confirmed" : c.paymentStatus !== "confirmed");
     const query = q.trim().toLocaleLowerCase("pt-BR");
     const matchesProduct = Boolean(query) && c.items.some((item) => round.products.some((product) => product.id === item.productId && product.name.toLocaleLowerCase("pt-BR").includes(query)));
@@ -479,8 +483,9 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
   };
   const allDelivered = c.items.length > 0 && c.items.every((i) => i.delivered);
   const deliveredCount = c.items.filter((i) => i.delivered).length;
-  const calendarDate = c.createdAt ? orderCalendarDate(c.createdAt) : null;
-  const deadline = c.createdAt && c.deliveryBusinessDays ? orderDeadline(c.createdAt, c.deliveryBusinessDays, c.deliveredAt ? new Date(c.deliveredAt) : new Date()) : null;
+  const calendarDate = orderDateOf(c);
+  const dateTimestamp = calendarDate ? orderDateTimestamp(calendarDate) : null;
+  const deadline = dateTimestamp && c.deliveryBusinessDays ? orderDeadline(dateTimestamp, c.deliveryBusinessDays, c.deliveredAt ? new Date(c.deliveredAt) : new Date()) : null;
   const displayDate = (date: string) => date.split("-").reverse().join("/");
 
   return (
@@ -526,7 +531,12 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         <label className="flex items-center gap-2 text-xs">Código de rastreio <input className={`${input} w-36`} value={c.trackingCode ?? ""} onChange={(e) => onChange({ ...c, trackingCode: e.target.value })} /></label>
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-3">
-        <span className="text-xs text-muted-foreground">Cadastro: {calendarDate ? displayDate(calendarDate) : "data não registrada"}</span>
+        <label className="flex items-center gap-2 text-xs">Data do pedido
+          <input type="date" className={input} value={calendarDate ?? ""} onChange={(event) => {
+            const date = event.target.value;
+            if (orderDateTimestamp(date)) onChange({ ...c, orderDate: date });
+          }} />
+        </label>
         <label className="flex items-center gap-2 text-xs">Prazo combinado (dias úteis)
           <input type="number" min={1} max={1000} step={1} className={`${input} w-20`} value={c.deliveryBusinessDays ?? ""} onChange={(e) => {
             const value = e.target.value;

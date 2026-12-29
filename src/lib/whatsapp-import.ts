@@ -1,7 +1,7 @@
 import { formatPhone, onlyDigits } from "./cpf";
 import { newClient, uid, type Product } from "./store";
 
-export type ImportedOrderItem = { name: string; quantity: number | null; source: string };
+export type ImportedOrderItem = { name: string; quantity: number | null; source: string; productId?: string | undefined };
 export type WhatsappDraft = {
   name: string; phone: string; email: string; paymentMethod: string; cpf: string; cep: string; street: string; number: string;
   complement: string; neighborhood: string; city: string; state: string;
@@ -19,6 +19,7 @@ const fieldNames: Record<string, keyof Omit<WhatsappDraft, "items" | "unrecogniz
   cidade: "city", municipio: "city", estado: "state", uf: "state",
 };
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const states = new Set("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" "));
 
 /** Remove o código do Brasil apenas quando o número tem DDD e tamanho válido. */
 export function normalizeImportedPhone(value: string): string {
@@ -36,34 +37,55 @@ export function parseWhatsappMessage(message: string): WhatsappDraft {
   for (const raw of message.split(/\r?\n/)) {
     const line = raw.trim().replace(/^[*•\-\s]+/, "").replace(/\*+$/g, "").trim();
     if (!line) continue;
-    if (/^formulario de entrega$/i.test(normalize(line))) continue;
+    const heading = normalize(line);
+    if (/^(?:formulario de entrega|meus dados|dados do cliente|endereco de entrega|realizei um pedido pelo site e quero fazer o pagamento)$/.test(heading) || /^pedido [a-z]*\d+$/.test(heading)) { inItems = false; continue; }
+    if (["itens", "pedido", "pedidos", "produtos"].includes(heading)) { inItems = true; continue; }
     if (inItems && /^produto\s+quantidade$/i.test(normalize(line))) continue;
     const labeled = line.match(/^([^:]{1,50}):\s*(.*)$/);
     if (labeled) {
       const label = normalize(labeled[1] ?? "");
       const value = (labeled[2] ?? "").trim().replace(/^\*+|\*+$/g, "").trim();
       const key = fieldNames[label];
-      if (key) { if (value) draft[key] = key === "phone" ? normalizeImportedPhone(value) : value; inItems = false; continue; }
+      if (key) {
+        if (value) {
+          const city = key === "city" ? value.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/) : null;
+          if (city && states.has(city[2]!.toUpperCase())) {
+            draft.city = city[1]!.trim();
+            if (!draft.state) draft.state = city[2]!.toUpperCase();
+          } else draft[key] = key === "phone" ? normalizeImportedPhone(value) : value;
+        }
+        inItems = false; continue;
+      }
+      if (["frete", "total", "subtotal", "valor total"].includes(label) || (label === "produtos" && /^R\$\s*[\d.,]+/i.test(value))) { inItems = false; continue; }
       if (["pedido", "pedidos", "produto", "produtos", "itens"].includes(label)) {
         inItems = true;
         if (!value) continue;
-        draft.items.push(parseItem(value));
+        addItem(draft, value);
         continue;
       }
     }
-    if (inItems) draft.items.push(parseItem(line));
+    if (inItems) addItem(draft, line);
     else draft.unrecognized.push(raw.trim());
   }
   return draft;
 }
 
+function addItem(draft: WhatsappDraft, source: string) {
+  const item = parseItem(source);
+  // Uma antiga taxa da loja não é um produto do pedido.
+  if (/(?:^|\s)taxa do box mix$/i.test(normalize(item.name))) return;
+  draft.items.push(item);
+}
+
 function parseItem(source: string): ImportedOrderItem {
-  const prefix = source.match(/^(\d+)\s*(?:x|×|un(?:idades?)?\b)\s*(.+)$/i);
-  const suffix = source.match(/^(.+?)\s*(?:x|×)\s*(\d+)\s*$/i);
-  const column = source.match(/^(.+?)(?:\t+|\s{2,})(\d+)\s*$/);
-  const barePrefix = source.match(/^(\d+)\s+(.+)$/);
+  // Valores enviados pela loja não substituem o preço cadastrado no aplicativo.
+  const itemText = source.replace(/\s*:\s*R\$\s*[\d.,]+\s*$/i, "").trim();
+  const prefix = itemText.match(/^(\d+)\s*(?:x|×|un(?:idades?)?\b)\s*(.+)$/i);
+  const suffix = itemText.match(/^(.+?)\s*(?:x|×)\s*(\d+)\s*$/i);
+  const column = itemText.match(/^(.+?)(?:\t+|\s{2,})(\d+)\s*$/);
+  const barePrefix = itemText.match(/^(\d+)\s+(.+)$/);
   const quantity = prefix ? Number(prefix[1]) : suffix ? Number(suffix[2]) : column ? Number(column[2]) : barePrefix ? Number(barePrefix[1]) : null;
-  const name = (prefix?.[2] ?? suffix?.[1] ?? column?.[1] ?? barePrefix?.[2] ?? source).trim().replace(/[,;]+\s*$/, "").trim();
+  const name = (prefix?.[2] ?? suffix?.[1] ?? column?.[1] ?? barePrefix?.[2] ?? itemText).trim().replace(/[,;]+\s*$/, "").trim();
   return { name, quantity: quantity && quantity > 0 ? quantity : null, source };
 }
 
@@ -72,7 +94,8 @@ export function buildWhatsappOrder(draft: WhatsappDraft, existing: Product[]) {
   const products = [...existing];
   const items = draft.items.map((item) => {
     if (!item.name.trim() || !Number.isSafeInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 10000) throw new Error("Confira os produtos e as quantidades.");
-    let product = products.find((candidate) => normalize(candidate.name) === normalize(item.name));
+    let product = item.productId ? products.find((candidate) => candidate.id === item.productId) : products.find((candidate) => normalize(candidate.name) === normalize(item.name));
+    if (item.productId && !product) throw new Error("O produto selecionado não está mais disponível. Confira o pedido.");
     if (!product) {
       product = { id: uid(), name: item.name.trim(), price: null };
       products.push(product);
