@@ -1,7 +1,9 @@
 export type Product = { id: string; name: string; price: number | null; boxPrice?: number | null; archived?: boolean; extra?: boolean };
-export type Item = { id: string; productId: string; qty: number; type?: "L" | "M"; delivered: boolean; extra?: boolean };
+export type Sale = { kind: "box" | "mix" | "single"; group: number; name: string; cents: number };
+export type Item = { sale?: Sale; id: string; productId: string; qty: number; type?: "L" | "M"; delivered: boolean; extra?: boolean };
 export type ShippingOption = { id: string; name: string; price: number | null };
 export type Client = {
+  online?: { requestId: string; fingerprint: string; code: string; unread: boolean };
   id: string;
   name: string;
   createdAt?: string;
@@ -34,7 +36,7 @@ export type Client = {
   enviadoEm?: string | undefined;
 };
 export type Round = { id: string; name: string; products: Product[]; clients: Client[]; mixFee?: number | undefined; taxPerUnit?: number | undefined; pix?: string | undefined; extrasOpen?: boolean | undefined };
-export type Data = { rounds: Round[]; importedRounds?: string[]; productAliases?: Record<string, { productId: string; productName: string }> };
+export type Data = { rounds: Round[]; orderPhone?: string; importedRounds?: string[]; productAliases?: Record<string, { productId: string; productName: string }> };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -50,16 +52,23 @@ export function seed(): Data {
   return { rounds: [] };
 }
 
+// O preço do box fechado vale para dez unidades, inclusive se houver arredondamento.
+export function lineTotal(item: Item, product?: Product) {
+  if (item.sale) return Math.round(item.sale.cents * item.qty / (item.sale.kind === "box" ? 10 : 1)) / 100;
+  return product?.price == null ? null : product.price * item.qty;
+}
+
 // O total considera somente os produtos, inclusive itens antigos que tinham outra classificação.
 export function clientTotals(c: Client, products: Product[]) {
   let produtos = 0;
   let pendentes = 0;
   for (const item of c.items) {
     const product = products.find((candidate) => candidate.id === item.productId);
-    if (product?.price == null) pendentes++;
-    else produtos += product.price * item.qty;
+    const subtotal = lineTotal(item, product);
+    if (subtotal == null) pendentes++;
+    else produtos += Math.round(subtotal * 100);
   }
-  return { produtos, total: produtos, pendentes };
+  return { produtos: produtos / 100, total: produtos / 100, pendentes };
 }
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -68,7 +77,7 @@ export function chargeMessage(c: Client, products: Product[]) {
   const t = clientTotals(c, products);
   const lines = c.items.map((item) => {
     const product = products.find((candidate) => candidate.id === item.productId);
-    return `• ${item.qty} × ${product?.name ?? "Produto"}`;
+    return `• ${item.qty} × ${item.sale?.name ?? product?.name ?? "Produto"}`;
   });
   return [
     `Olá, ${c.name}! Aqui é da organização do pedido.`, "", "Resumo do seu pedido:", ...lines, "",

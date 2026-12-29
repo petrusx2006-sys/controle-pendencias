@@ -66,7 +66,7 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
       const { blob, contacts } = splitContacts(d);
       const blobStr = JSON.stringify(blob);
       if (blobStr !== savedBlob.current) {
-        await persistStateRef.current({ data: { data: blob } });
+        await persistStateRef.current({ data: { data: blob, removed: deletions } });
         savedBlob.current = blobStr;
       }
       const changed = contacts.filter((c) => (savedContacts.current[c.client_id] ?? EMPTY_CONTACT_KEY) !== contactKey(c));
@@ -122,15 +122,18 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
     setData(next);
   }, [setData]);
 
-  const refreshContacts = useCallback(async () => {
+  const refreshOrders = useCallback(async () => {
     if (!latest.current || dirty.current || saving.current) return;
     try {
+      const before = latest.current;
+      const state = await fetchStateRef.current();
       const rows = await fetchContactsRef.current();
-      if (!rows || dirty.current || !latest.current) return;
-      const changed = rows.some((r) => savedContacts.current[r.client_id] !== contactKey(r));
-      if (!changed) return;
+      if (!state || !rows || dirty.current || saving.current || before !== latest.current) return;
+      const blob = JSON.stringify(state);
+      if (blob === savedBlob.current && !rows.some(r => savedContacts.current[r.client_id] !== contactKey(r))) return;
       for (const r of rows) savedContacts.current[r.client_id] = contactKey(r);
-      const merged = mergeContacts(latest.current, rows);
+      savedBlob.current = blob;
+      const merged = mergeContacts(state, rows);
       latest.current = merged;
       setDataState(merged);
     } catch (e) {
@@ -145,10 +148,8 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
     let cancelled = false;
     (async () => {
       try {
-        const [savedState, rows] = await Promise.all([
-          fetchStateRef.current(),
-          fetchContactsRef.current(),
-        ]);
+        const savedState = await fetchStateRef.current();
+        const rows = await fetchContactsRef.current();
         if (cancelled) return;
         for (const r of rows) savedContacts.current[r.client_id] = contactKey(r);
         let base: Data;
@@ -179,13 +180,13 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
   }, [flush]);
 
   useEffect(() => {
-    const id = setInterval(() => void refreshContacts(), POLL_MS);
-    const onFocus = () => void refreshContacts();
+    const id = setInterval(() => void refreshOrders(), POLL_MS);
+    const onFocus = () => void refreshOrders();
     const onUnload = (e: BeforeUnloadEvent) => { if (dirty.current || saving.current) e.preventDefault(); };
     window.addEventListener("focus", onFocus);
     window.addEventListener("beforeunload", onUnload);
     return () => { clearInterval(id); window.removeEventListener("focus", onFocus); window.removeEventListener("beforeunload", onUnload); };
-  }, [refreshContacts]);
+  }, [refreshOrders]);
 
   return { data, setData, deleteClient, status, retry: flush };
 }

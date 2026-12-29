@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as PedidoRouteImport } from './routes/pedido'
 import { Route as CadastroIndexRouteImport } from './routes/cadastro.index'
 import { Route as CadastroTokenRouteImport } from './routes/cadastro.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PedidoRoute = PedidoRouteImport.update({
+  id: '/pedido',
+  path: '/pedido',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CadastroIndexRoute = CadastroIndexRouteImport.update({
@@ -31,30 +37,34 @@ const CadastroTokenRoute = CadastroTokenRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/pedido': typeof PedidoRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro/': typeof CadastroIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/pedido': typeof PedidoRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro': typeof CadastroIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/pedido': typeof PedidoRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro/': typeof CadastroIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/cadastro/$token' | '/cadastro/'
+  fullPaths: '/' | '/pedido' | '/cadastro/$token' | '/cadastro/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/cadastro/$token' | '/cadastro'
-  id: '__root__' | '/' | '/cadastro/$token' | '/cadastro/'
+  to: '/' | '/pedido' | '/cadastro/$token' | '/cadastro'
+  id: '__root__' | '/' | '/pedido' | '/cadastro/$token' | '/cadastro/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  PedidoRoute: typeof PedidoRoute
   CadastroTokenRoute: typeof CadastroTokenRoute
   CadastroIndexRoute: typeof CadastroIndexRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pedido': {
+      id: '/pedido'
+      path: '/pedido'
+      fullPath: '/pedido'
+      preLoaderRoute: typeof PedidoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cadastro/': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  PedidoRoute: PedidoRoute,
   CadastroTokenRoute: CadastroTokenRoute,
   CadastroIndexRoute: CadastroIndexRoute,
 }

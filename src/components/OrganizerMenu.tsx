@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { ClipboardList, Menu, Package, UserPlus } from "lucide-react";
+import { ClipboardList, Menu, Package, UserPlus, Store } from "lucide-react";
 
-export function OrganizerMenu({ onOrders, onAddClient, onProducts }: {
-  onOrders: () => void; onAddClient: () => void; onProducts: () => void;
+export function OrganizerMenu({ onOrders, onAddClient, onProducts, onShop }: {
+  onOrders: () => void; onAddClient: () => void; onProducts: () => void; onShop?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const entries = [
     { label: "Pedidos", icon: ClipboardList, action: onOrders },
     { label: "Adicionar clientes", icon: UserPlus, action: onAddClient },
     { label: "Tabela de produtos", icon: Package, action: onProducts },
+    { label: "Pedidos pelo link", icon: Store, action: onShop ?? onOrders },
   ];
   return (
     <aside className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] ${expanded ? "w-48 sm:w-56" : "w-14"}`}>

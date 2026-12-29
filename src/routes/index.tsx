@@ -1,3 +1,4 @@
+import { OrderSettings } from "@/components/OrderSettings";
 import { rememberProductAliases } from "@/lib/product-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -25,7 +26,7 @@ import { matchesClientSearch } from "@/lib/client-search";
 import { groupOrdersByDate, orderDateOf, orderDateTimestamp, orderDeadline } from "@/lib/order-date";
 import { formatCep, formatPhone, onlyDigits } from "@/lib/cpf";
 import {
-  brl, clientTotals, newClient, newRound, uid,
+  brl, clientTotals, lineTotal, newClient, newRound, uid,
   type Client, type Data, type Product,
   chargeMessage,
 } from "@/lib/store";
@@ -198,11 +199,12 @@ function OrganizerPanel({
 }) {
   const { data, setData, deleteClient, status, retry } = useCloudData({ onUnauthorized });
   const [period, setPeriod] = useState("pendentes");
-  const [section, setSection] = useState<"orders" | "products">("orders");
+  const [section, setSection] = useState<"orders" | "products" | "shop">("orders");
   const [clientOpen, setClientOpen] = useState(false);
 
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
   const allClients = data.rounds.flatMap((round) => round.clients);
+  const unread = allClients.filter(c => c.online?.unread && !c.cancelled && !c.items.every(item=>item.delivered)).length;
   const months = [...new Set(allClients.map((client) => orderDateOf(client)?.slice(0, 7)).filter((month): month is string => Boolean(month)))].sort().reverse();
   const isDelivered = (client: Client) => client.items.length > 0 && client.items.every((item) => item.delivered);
   const pendingCount = allClients.filter((client) => !client.cancelled && !isDelivered(client)).length;
@@ -236,7 +238,7 @@ function OrganizerPanel({
 
   return (
     <div className="flex min-h-screen">
-      <OrganizerMenu onOrders={() => setSection("orders")} onAddClient={() => setClientOpen(true)} onProducts={() => setSection("products")} />
+      <OrganizerMenu onOrders={() => setSection("orders")} onAddClient={() => setClientOpen(true)} onProducts={() => setSection("products")} onShop={() => setSection("shop")} />
       <main className="mx-auto min-w-0 w-full max-w-6xl px-4 pb-8">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-4 border-b border-border py-4">
         <div><h1 className="text-2xl font-semibold tracking-tight">Controle de pendências</h1><p className="text-sm text-muted-foreground">Pedidos organizados pela data do pedido</p></div>
@@ -253,7 +255,11 @@ function OrganizerPanel({
           <WhatsappImport onSave={importClient} onSaveName={addClient} products={(data.rounds[0]?.products ?? []).filter((product) => !product.archived)} aliases={data.productAliases ?? {}} />
         </DialogContent>
       </Dialog>
-      {section === "products" ? (
+      {unread>0 && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
+        <strong>{unread===1 ? "1 novo pedido pelo link" : unread+" novos pedidos pelo link"}</strong>
+        <Button size="sm" variant="outline" onClick={()=>{setSection("orders");setPeriod("novos");}}>Ver novos pedidos</Button>
+      </div>}
+      {section === "shop" ? <OrderSettings phone={data.orderPhone ?? ""} status={status} onSave={orderPhone=>setData({...data,orderPhone})}/> : section === "products" ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Tabela de produtos</h2><p className="text-sm text-muted-foreground">Cadastre produtos e preços para usar nos pedidos.</p></div><Button type="button" variant="outline" onClick={() => setSection("orders")}>Voltar aos pedidos</Button></div>
           {(data.rounds.length ? data.rounds : [null]).map((round, index) => (
@@ -268,11 +274,12 @@ function OrganizerPanel({
         <Button type="button" size="sm" variant={period === "pendentes" ? "default" : "outline"} onClick={() => setPeriod("pendentes")}>Pendentes ({pendingCount})</Button>
         <Button type="button" size="sm" variant={period === "entregues" ? "default" : "outline"} onClick={() => setPeriod("entregues")}>Entregues ({deliveredCount})</Button>
         <Button type="button" size="sm" variant={period === "cancelados" ? "default" : "outline"} onClick={() => setPeriod("cancelados")}>Cancelados ({cancelledCount})</Button>
+        {(unread>0 || period==="novos") && <Button type="button" size="sm" variant={period==="novos"?"default":"outline"} onClick={()=>setPeriod("novos")}>Novos pelo link ({unread})</Button>}
         {months.map((month) => <Button key={month} type="button" size="sm" variant={period === month ? "default" : "outline"} onClick={() => setPeriod(month)}>{month.slice(5, 7)}/{month.slice(0, 4)}</Button>)}
         {hasUndated && <Button type="button" size="sm" variant={period === "sem-data" ? "default" : "outline"} onClick={() => setPeriod("sem-data")}>Sem data</Button>}
       </nav>
       {!data.rounds.length && <p className="text-sm text-muted-foreground">Nenhum pedido cadastrado.</p>}
-      {data.rounds.length > 0 && <RoundView data={data} setData={setData} deleteClient={deleteClient} period={period} />}
+      {data.rounds.length > 0 && <RoundView key={period === "novos" ? "novos" : "lista"} data={data} setData={setData} deleteClient={deleteClient} period={period} />}
       </>}
       </main>
     </div>
@@ -360,15 +367,15 @@ export function RoundView({
   const clients = entries.filter(({ client: c, round }) => {
     const date = orderDateOf(c);
     const delivered = c.items.length > 0 && c.items.every((item) => item.delivered);
-    const inPeriod = period === "pendentes" ? (!c.cancelled && !delivered) : period === "entregues" ? (!c.cancelled && delivered) : period === "cancelados" ? Boolean(c.cancelled) : period === "sem-data" ? !date : date?.startsWith(period);
+    const inPeriod = period === "novos" ? (c.online?.unread && !c.cancelled && !delivered) : period === "pendentes" ? (!c.cancelled && !delivered) : period === "entregues" ? (!c.cancelled && delivered) : period === "cancelados" ? Boolean(c.cancelled) : period === "sem-data" ? !date : date?.startsWith(period);
     const dateTimestamp = date ? orderDateTimestamp(date) : null;
     const deadline = dateTimestamp && c.deliveryBusinessDays ? orderDeadline(dateTimestamp, c.deliveryBusinessDays) : null;
     const matchesStatus = !orderFilter || (orderFilter === "overdue" ? Boolean(deadline?.overdue && !delivered && !c.cancelled) : orderFilter === "confirmed" ? c.paymentStatus === "confirmed" : c.paymentStatus !== "confirmed");
     const query = q.trim().toLocaleLowerCase("pt-BR");
-    const matchesProduct = Boolean(query) && c.items.some((item) => round.products.some((product) => product.id === item.productId && product.name.toLocaleLowerCase("pt-BR").includes(query)));
-    return inPeriod && matchesStatus && (matchesClientSearch(c, q) || matchesProduct);
+    const matchesProduct = Boolean(query) && c.items.some((item) => (item.sale?.name ?? round.products.find(product=>product.id===item.productId)?.name)?.toLocaleLowerCase("pt-BR").includes(query));
+    return inPeriod && matchesStatus && (matchesClientSearch(c, q) || matchesProduct || c.online?.code.toLowerCase().includes(query));
   }).sort((a, b) => a.client.name.localeCompare(b.client.name, "pt-BR", { sensitivity: "base" }));
-  const groups = groupOrdersByDate(clients.map((entry) => ({ ...entry.client, entry })), period === "pendentes" ? "asc" : "desc");
+  const groups = groupOrdersByDate(clients.map((entry) => ({ ...entry.client, entry })), period === "pendentes" || period === "novos" ? "asc" : "desc");
 
   return (
     <section>
@@ -390,7 +397,7 @@ export function RoundView({
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input className="flex-1 min-w-48" aria-label="Buscar pedidos" placeholder="Buscar por nome, telefone, CPF ou produto…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="flex-1 min-w-48" aria-label="Buscar pedidos" placeholder="Buscar por nome, telefone, CPF, produto ou código…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className={`${input} h-10`} aria-label="Filtrar por situação" value={orderFilter} onChange={(event) => setOrderFilter(event.target.value)}>
           <option value="">Todas as situações</option><option value="pending">Pagamento pendente</option><option value="confirmed">Pagamento confirmado</option><option value="overdue">Atrasados</option>
         </select>
@@ -500,6 +507,7 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
           <button className="flex flex-1 items-center gap-2 text-left text-base font-semibold hover:text-primary" onClick={() => setOpen(true)}>
             <span className="text-muted-foreground">▸</span>{c.name || "(sem nome)"}
           </button>
+          {c.online && <span className="rounded bg-teal-50 px-2 py-1 text-xs font-medium text-teal-900">{c.online.unread ? "Novo" : "Site"} · {c.online.code}</span>}
           {c.cancelled && <span className="text-xs text-muted-foreground">Cancelado</span>}
           {deadline && <span className={`text-xs ${deadline.overdue && !allDelivered && !c.cancelled ? "font-semibold text-destructive" : "text-muted-foreground"}`}>{deadline.overdue && !allDelivered && !c.cancelled ? "Atrasado · " : "Prazo: "}{displayDate(deadline.dueDate)}</span>}
           <button className="text-xs text-primary hover:underline" onClick={() => setOpen(true)}>Abrir ficha</button>
@@ -522,6 +530,10 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         <Button type="button" variant="destructive" size="sm" onClick={onDelete}>Excluir ficha</Button>
       </div>
 
+      {c.online && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-muted p-2 text-sm">
+        Pedido pelo link · {c.online.code}
+        {c.online.unread && <Button variant="outline" size="sm" onClick={()=>onChange({...c,online:{...c.online!,unread:false}})}>Marcar como visto</Button>}
+      </div>}
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <span className="text-xs text-muted-foreground">Pagamento: {c.paymentStatus === "confirmed" ? "confirmado" : "pendente"}</span>
         <button className={btnGhost} onClick={() => {
@@ -631,14 +643,15 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         <tbody>
           {c.items.map((i) => {
             const p = products.find((x) => x.id === i.productId);
+            const subtotal = lineTotal(i,p);
             const setItem = (patch: Partial<typeof i>) => onChange({ ...c, items: c.items.map((x) => (x.id === i.id ? { ...x, ...patch } : x)) });
             return (
               <tr key={i.id} className={`border-t border-border transition-colors ${i.delivered ? "bg-delivered text-delivered-foreground" : ""}`}>
                 <td className="py-1.5"><input type="checkbox" className="h-4 w-4 accent-primary" checked={i.delivered} onChange={(e) => setItem({ delivered: e.target.checked })} /></td>
-                <td className={i.delivered ? "line-through" : ""}>{p?.name ?? "Produto removido"}{p?.archived && <span className="text-destructive"> — conferir produto</span>}</td>
+                <td className={i.delivered ? "line-through" : ""}>{i.sale && <span className="block text-xs text-muted-foreground">{i.sale.kind==="single"?"Avulso":(i.sale.kind==="mix"?"Box Mix ":"Box fechado ")+i.sale.group}</span>}{i.sale?.name ?? p?.name ?? "Produto removido"}{p?.archived && <span className="text-destructive"> — conferir produto</span>}</td>
                 <td><input key={i.qty} type="number" min={1} className={`${input} w-14`} defaultValue={i.qty} onFocus={(e) => e.target.select()} onBlur={(e) => { const n = Math.max(1, Math.floor(Number(e.target.value)) || 1); if (n !== i.qty) setItem({ qty: n }); else e.target.value = String(n); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></td>
-                <td className="text-right">{p?.price == null ? <span className="text-destructive">a definir</span> : brl(p.price)}</td>
-                <td className="text-right">{p?.price == null ? "—" : brl(p.price * i.qty)}</td>
+                <td className="text-right">{i.sale ? (i.sale.kind==="box" ? brl(i.sale.cents/100)+" / box" : brl(i.sale.cents/100)) : p?.price == null ? <span className="text-destructive">a definir</span> : brl(p.price)}</td>
+                <td className="text-right">{subtotal == null ? "—" : brl(subtotal)}</td>
                 <td className="text-right"><button className="text-muted-foreground hover:text-destructive" onClick={() => onChange({ ...c, items: c.items.filter((x) => x.id !== i.id) })}>✕</button></td>
               </tr>
             );

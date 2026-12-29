@@ -53,7 +53,7 @@ export const getOrganizerState = createServerFn({ method: "GET" }).handler(async
 });
 
 export const saveOrganizerState = createServerFn({ method: "POST" })
-  .inputValidator((data: { data: Data }) => {
+  .inputValidator((data: { data: Data; removed?: string[] }) => {
     if (!data || typeof data !== "object" || !data.data || !Array.isArray(data.data.rounds) || data.data.rounds.length > 100) {
       throw new Error("Dados de pedidos inválidos.");
     }
@@ -62,7 +62,7 @@ export const saveOrganizerState = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { requireOrganizer, writeOrganizerState } = await import("./organizer.server");
     await requireOrganizer();
-    await writeOrganizerState(data.data);
+    await writeOrganizerState(data.data, data.removed ?? []);
     return { ok: true as const };
   });
 

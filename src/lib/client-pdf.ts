@@ -18,7 +18,7 @@ export function clientPdfData(clients: Client[], products: Product[]): PdfClient
       `CEP: ${c.cep || "—"}`,
     ].join("\n"),
     products: c.items.map((item) => ({
-      name: products.find((p) => p.id === item.productId)?.name ?? "Produto removido",
+      name: item.sale?.name ?? products.find((p) => p.id === item.productId)?.name ?? "Produto removido",
       quantity: item.qty,
     })),
   }));

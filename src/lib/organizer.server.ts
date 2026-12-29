@@ -1,6 +1,6 @@
 import { setResponseHeader, useSession } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Json } from "@/integrations/supabase/types";
+import { savePanel } from "./orders.server";
 import type { Contact, ContactRow, Data } from "./store";
 import { cleanupDeletedClient } from "./client-deletion";
 
@@ -46,14 +46,7 @@ export async function readOrganizerState() {
   return (data?.data as unknown as Data | undefined) ?? null;
 }
 
-export async function writeOrganizerState(data: Data) {
-  const { error } = await supabaseAdmin.from("app_state").upsert({
-    id: "main",
-    data: data as unknown as Exclude<Json, null>,
-    updated_at: new Date().toISOString(),
-  });
-  if (error) throw new Error("Não foi possível salvar os pedidos.");
-}
+export const writeOrganizerState = savePanel;
 
 export async function readOrganizerContacts(): Promise<ContactRow[]> {
   const { data, error } = await supabaseAdmin
