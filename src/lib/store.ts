@@ -6,6 +6,10 @@ export type Client = {
   name: string;
   createdAt?: string;
   deliveryBusinessDays?: number;
+  paymentStatus?: "pending" | "confirmed";
+  cancelled?: boolean;
+  deliveredAt?: string;
+  trackingCode?: string;
   telefone?: string;
   nome_completo?: string;
   cpf?: string;

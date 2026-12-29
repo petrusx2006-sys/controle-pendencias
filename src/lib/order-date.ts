@@ -30,6 +30,19 @@ export function groupOrdersByDate<T extends { createdAt?: string }>(orders: T[])
 // Feriados nacionais fixados em lei, no formato mês-dia.
 const nationalHolidays = new Set(["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"]);
 
+// Sexta-feira da Paixão é móvel e depende da data da Páscoa.
+function goodFriday(year: number): string {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  const date = new Date(Date.UTC(year, month - 1, day - 2));
+  return date.toISOString().slice(0, 10);
+}
+
 function dateAtUtcMidnight(value: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -38,7 +51,8 @@ function dateAtUtcMidnight(value: string): Date | null {
 
 function businessDay(date: Date): boolean {
   const weekday = date.getUTCDay();
-  return weekday !== 0 && weekday !== 6 && !nationalHolidays.has(date.toISOString().slice(5, 10));
+  const key = date.toISOString().slice(0, 10);
+  return weekday !== 0 && weekday !== 6 && !nationalHolidays.has(key.slice(5)) && key !== goodFriday(date.getUTCFullYear());
 }
 
 /** Conta a partir do dia seguinte ao cadastro, sem fins de semana ou feriados nacionais. */

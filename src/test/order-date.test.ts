@@ -18,5 +18,6 @@ describe("datas de pedidos", () => {
     expect(result).toEqual({ dueDate: "2027-04-23", elapsed: 1, remaining: 1, overdue: false });
     expect(orderDeadline("2027-04-20T15:00:00Z", 2, new Date("2027-04-26T15:00:00Z"))?.overdue).toBe(true);
     expect(orderDeadline("2027-04-20T15:00:00Z", 0)).toBeNull();
+    expect(orderDeadline("2027-03-25T15:00:00Z", 1, new Date("2027-03-25T15:00:00Z"))?.dueDate).toBe("2027-03-29");
   });
 });

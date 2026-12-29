@@ -200,7 +200,10 @@ function OrganizerPanel({
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
   const allClients = data.rounds.flatMap((round) => round.clients);
   const months = [...new Set(allClients.map((client) => client.createdAt ? orderCalendarDate(client.createdAt)?.slice(0, 7) : undefined).filter((month): month is string => Boolean(month)))].sort().reverse();
-  const pendingCount = allClients.filter((client) => !client.items.length || client.items.some((item) => !item.delivered)).length;
+  const isDelivered = (client: Client) => client.items.length > 0 && client.items.every((item) => item.delivered);
+  const pendingCount = allClients.filter((client) => !client.cancelled && !isDelivered(client)).length;
+  const deliveredCount = allClients.filter((client) => !client.cancelled && isDelivered(client)).length;
+  const cancelledCount = allClients.filter((client) => client.cancelled).length;
   const hasUndated = allClients.some((client) => !client.createdAt || !orderCalendarDate(client.createdAt));
   const addClient = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -231,6 +234,8 @@ function OrganizerPanel({
       </form>
       <nav className="mb-5 flex flex-wrap gap-2" aria-label="Períodos dos pedidos">
         <Button type="button" size="sm" variant={period === "pendentes" ? "default" : "outline"} onClick={() => setPeriod("pendentes")}>Pendentes ({pendingCount})</Button>
+        <Button type="button" size="sm" variant={period === "entregues" ? "default" : "outline"} onClick={() => setPeriod("entregues")}>Entregues ({deliveredCount})</Button>
+        <Button type="button" size="sm" variant={period === "cancelados" ? "default" : "outline"} onClick={() => setPeriod("cancelados")}>Cancelados ({cancelledCount})</Button>
         {months.map((month) => <Button key={month} type="button" size="sm" variant={period === month ? "default" : "outline"} onClick={() => setPeriod(month)}>{month.slice(5, 7)}/{month.slice(0, 4)}</Button>)}
         {hasUndated && <Button type="button" size="sm" variant={period === "sem-data" ? "default" : "outline"} onClick={() => setPeriod("sem-data")}>Sem data</Button>}
       </nav>
@@ -300,6 +305,7 @@ function RoundView({
 }) {
   const round = data.rounds.find((r) => r.id === roundId);
   const [q, setQ] = useState("");
+  const [orderFilter, setOrderFilter] = useState("");
   const [showProducts, setShowProducts] = useState(false);
   const [showSummary, setShowSummary] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
@@ -324,7 +330,11 @@ function RoundView({
   const setRound = (patch: Partial<typeof round>) =>
     setData({ ...data, rounds: data.rounds.map((r) => (r.id === roundId ? { ...r, ...patch } : r)) });
   const setClients = (fn: (c: Client[]) => Client[]) => setRound({ clients: fn(round.clients) });
-  const updateClient = (c: Client) => setClients((cs) => cs.map((x) => (x.id === c.id ? c : x)));
+  const updateClient = (c: Client) => setClients((cs) => cs.map((x) => {
+    if (x.id !== c.id) return x;
+    const delivered = c.items.length > 0 && c.items.every((item) => item.delivered);
+    return { ...c, deliveredAt: delivered ? (x.deliveredAt ?? new Date().toISOString()) : undefined };
+  }));
 
   const mixFee = roundMixFee(round);
   const taxPerUnit = roundTaxPerUnit(round);
@@ -332,8 +342,13 @@ function RoundView({
   const grand = totals.reduce((s, t) => s + t.total, 0);
   const clients = round.clients.filter((c) => {
     const date = c.createdAt ? orderCalendarDate(c.createdAt) : null;
-    const inPeriod = period === "pendentes" ? (!c.items.length || c.items.some((item) => !item.delivered)) : period === "sem-data" ? !date : date?.startsWith(period);
-    return inPeriod && matchesClientSearch(c, q);
+    const delivered = c.items.length > 0 && c.items.every((item) => item.delivered);
+    const inPeriod = period === "pendentes" ? (!c.cancelled && !delivered) : period === "entregues" ? (!c.cancelled && delivered) : period === "cancelados" ? Boolean(c.cancelled) : period === "sem-data" ? !date : date?.startsWith(period);
+    const deadline = c.createdAt && c.deliveryBusinessDays ? orderDeadline(c.createdAt, c.deliveryBusinessDays) : null;
+    const matchesStatus = !orderFilter || (orderFilter === "overdue" ? Boolean(deadline?.overdue && !delivered && !c.cancelled) : orderFilter === "confirmed" ? c.paymentStatus === "confirmed" : c.paymentStatus !== "confirmed");
+    const query = q.trim().toLocaleLowerCase("pt-BR");
+    const matchesProduct = Boolean(query) && c.items.some((item) => round.products.some((product) => product.id === item.productId && product.name.toLocaleLowerCase("pt-BR").includes(query)));
+    return inPeriod && matchesStatus && (matchesClientSearch(c, q) || matchesProduct);
   }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
   const groups = groupOrdersByDate(clients);
 
@@ -379,7 +394,10 @@ function RoundView({
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input className="flex-1 min-w-48" aria-label="Buscar por nome, telefone ou CPF" placeholder="Buscar por nome, telefone ou CPF…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="flex-1 min-w-48" aria-label="Buscar pedidos" placeholder="Buscar por nome, telefone, CPF ou produto…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className={`${input} h-10`} aria-label="Filtrar por situação" value={orderFilter} onChange={(event) => setOrderFilter(event.target.value)}>
+          <option value="">Todas as situações</option><option value="pending">Pagamento pendente</option><option value="confirmed">Pagamento confirmado</option><option value="overdue">Atrasados</option>
+        </select>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-3 border-y border-border py-3">
         <label className="flex items-center gap-2 text-sm">
@@ -540,7 +558,7 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
       return void setTimeout(() => setLinkMsg(""), 3000);
     }
     const phone = digits.startsWith("55") ? digits : `55${digits}`;
-    const msg = `Olá, ${c.name}! Aqui é da organização da compra coletiva. Por favor, acesse o seu link para preencher o nome completo e o endereço de entrega e conferir os produtos do seu pedido: ${clientLink(token)}`;
+    const msg = `Olá, ${c.name}! Aqui é da organização do pedido. Por favor, acesse o seu link para preencher o nome completo e o endereço de entrega e conferir os produtos do seu pedido: ${clientLink(token)}`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
     setLinkMsg("");
   };
@@ -575,7 +593,7 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
   const allDelivered = c.items.length > 0 && c.items.every((i) => i.delivered);
   const deliveredCount = c.items.filter((i) => i.delivered).length;
   const calendarDate = c.createdAt ? orderCalendarDate(c.createdAt) : null;
-  const deadline = c.createdAt && c.deliveryBusinessDays ? orderDeadline(c.createdAt, c.deliveryBusinessDays) : null;
+  const deadline = c.createdAt && c.deliveryBusinessDays ? orderDeadline(c.createdAt, c.deliveryBusinessDays, c.deliveredAt ? new Date(c.deliveredAt) : new Date()) : null;
   const displayDate = (date: string) => date.split("-").reverse().join("/");
 
   return (
@@ -586,6 +604,8 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
           <button className="flex flex-1 items-center gap-2 text-left text-base font-semibold hover:text-primary" onClick={() => setOpen(true)}>
             <span className="text-muted-foreground">▸</span>{c.name || "(sem nome)"}
           </button>
+          {c.cancelled && <span className="text-xs text-muted-foreground">Cancelado</span>}
+          {deadline && <span className={`text-xs ${deadline.overdue && !allDelivered && !c.cancelled ? "font-semibold text-destructive" : "text-muted-foreground"}`}>{deadline.overdue && !allDelivered && !c.cancelled ? "Atrasado · " : "Prazo: "}{displayDate(deadline.dueDate)}</span>}
           <button className="text-xs text-primary hover:underline" onClick={() => setOpen(true)}>Abrir ficha</button>
         </div>
       ) : <>
@@ -607,6 +627,18 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
       </div>
 
       <div className="mb-2 flex flex-wrap items-center gap-3">
+        <span className="text-xs text-muted-foreground">Pagamento: {c.paymentStatus === "confirmed" ? "confirmado" : "pendente"}</span>
+        <button className={btnGhost} onClick={() => {
+          if (c.cancelled) return;
+          const next = c.paymentStatus === "confirmed" ? "pending" : "confirmed";
+          if (confirm(next === "confirmed" ? "Confirmar o pagamento deste pedido?" : "Desfazer a confirmação do pagamento?")) onChange({ ...c, paymentStatus: next });
+        }}>{c.paymentStatus === "confirmed" ? "Desfazer confirmação" : "Confirmar pagamento"}</button>
+        <button className={btnGhost} onClick={() => {
+          if (confirm(c.cancelled ? "Reativar este pedido?" : "Cancelar este pedido?")) onChange({ ...c, cancelled: !c.cancelled });
+        }}>{c.cancelled ? "Reativar pedido" : "Cancelar pedido"}</button>
+        <label className="flex items-center gap-2 text-xs">Código de rastreio <input className={`${input} w-36`} value={c.trackingCode ?? ""} onChange={(e) => onChange({ ...c, trackingCode: e.target.value })} /></label>
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-3">
         <span className="text-xs text-muted-foreground">Cadastro: {calendarDate ? displayDate(calendarDate) : "data não registrada"}</span>
         <label className="flex items-center gap-2 text-xs">Prazo combinado (dias úteis)
           <input type="number" min={1} max={1000} step={1} className={`${input} w-20`} value={c.deliveryBusinessDays ?? ""} onChange={(e) => {
@@ -615,8 +647,8 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
             else if (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 1000) onChange({ ...c, deliveryBusinessDays: Number(value) });
           }} />
         </label>
-        {deadline && <span className={`text-xs ${deadline.overdue && !allDelivered ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
-          Prazo: {displayDate(deadline.dueDate)} · {deadline.elapsed} dias úteis decorridos{!allDelivered && (deadline.overdue ? " · Atrasado" : ` · ${deadline.remaining} restantes`)}
+        {deadline && <span className={`text-xs ${deadline.overdue && !allDelivered && !c.cancelled ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
+          Prazo: {displayDate(deadline.dueDate)} · {deadline.elapsed} dias úteis decorridos{!allDelivered && !c.cancelled && (deadline.overdue ? " · Atrasado" : ` · ${deadline.remaining} restantes`)}
         </span>}
         <button className="text-xs text-primary hover:underline" onClick={() => setShowAddr((v) => !v)}>
           {showAddr ? "▾ Ocultar endereço e CPF" : "▸ Mostrar endereço e CPF"}
