@@ -189,10 +189,6 @@ export type Database = {
         }[]
       }
       client_link_token: { Args: { _client_id: string }; Returns: string }
-      commit_rateio_sync: {
-        Args: { _contacts: Json; _data: Json; _expected_updated_at: string }
-        Returns: undefined
-      }
       extras_by_token: { Args: { _token: string }; Returns: Json }
       has_role: {
         Args: {

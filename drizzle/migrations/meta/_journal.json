@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798512535795,
+      "tag": "0000_remove_rateio_sync_function",
+      "breakpoints": true
+    }
+  ]
 }

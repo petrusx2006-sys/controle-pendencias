@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS public.commit_rateio_sync(jsonb, jsonb, timestamp with time zone);
