@@ -50,11 +50,7 @@ export interface FileRouteTypes {
   fullPaths: '/' | '/cadastro/$token' | '/cadastro/'
   fileRoutesByTo: FileRoutesByTo
   to: '/' | '/cadastro/$token' | '/cadastro'
-  id:
-    | '__root__'
-    | '/'
-    | '/cadastro/$token'
-    | '/cadastro/'
+  id: '__root__' | '/' | '/cadastro/$token' | '/cadastro/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -107,4 +103,3 @@ declare module '@tanstack/react-start' {
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }
-

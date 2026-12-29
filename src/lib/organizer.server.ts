@@ -48,7 +48,7 @@ export async function readOrganizerState() {
 export async function writeOrganizerState(data: Data) {
   const { error } = await supabaseAdmin.from("app_state").upsert({
     id: "main",
-    data: data as unknown as Json,
+    data: data as unknown as NonNullable<Json>,
     updated_at: new Date().toISOString(),
   });
   if (error) throw new Error("Não foi possível salvar os pedidos.");
