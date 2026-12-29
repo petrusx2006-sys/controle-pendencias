@@ -15,6 +15,13 @@
       "when": 1798581979333,
       "tag": "0001_restrict_client_links_and_add_access_counters",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798582140443,
+      "tag": "0002_fix_consume_access_limit_time_variable",
+      "breakpoints": true
     }
   ]
 }
