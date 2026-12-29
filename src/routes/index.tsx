@@ -18,7 +18,7 @@ import { fetchCep } from "@/lib/cep";
 import { createClientPdf, downloadClientPdf } from "@/lib/client-pdf";
 import { useCloudData } from "@/lib/cloud-store";
 import { matchesClientSearch } from "@/lib/client-search";
-import { orderCalendarDate, orderDeadline } from "@/lib/order-date";
+import { groupOrdersByDate, orderCalendarDate, orderDeadline } from "@/lib/order-date";
 import { formatCep, formatPhone, onlyDigits } from "@/lib/cpf";
 import {
   brl, clientTotals, roundMixFee, roundTaxPerUnit, newClient, newRound, uid,
@@ -194,53 +194,48 @@ function OrganizerPanel({
   onUnauthorized: () => void;
 }) {
   const { data, setData, status, retry } = useCloudData({ onUnauthorized });
-  const [tab, setTab] = useState<string>("");
+  const [period, setPeriod] = useState("pendentes");
+  const [newName, setNewName] = useState("");
 
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
-  const active = data.rounds.find((r) => r.id === tab) ?? data.rounds[0];
-
-  const addRound = () => {
-    const name = prompt("Nome da nova compra coletiva:", `${data.rounds.length + 1}ª Compra Coletiva`);
+  const allClients = data.rounds.flatMap((round) => round.clients);
+  const months = [...new Set(allClients.map((client) => client.createdAt ? orderCalendarDate(client.createdAt)?.slice(0, 7) : undefined).filter((month): month is string => Boolean(month)))].sort().reverse();
+  const pendingCount = allClients.filter((client) => !client.items.length || client.items.some((item) => !item.delivered)).length;
+  const hasUndated = allClients.some((client) => !client.createdAt || !orderCalendarDate(client.createdAt));
+  const addClient = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = newName.trim();
     if (!name) return;
-    const round = newRound(name);
-    setData({ ...data, rounds: [...data.rounds, round] });
-    setTab(round.id);
+    const client = newClient(name);
+    const first = data.rounds[0] ?? newRound("Pedidos");
+    const updated = { ...first, clients: [...first.clients, client] };
+    setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
+    setPeriod(orderCalendarDate(client.createdAt!)!.slice(0, 7));
+    setNewName("");
   };
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-8">
-      <div className="sticky top-0 z-30 -mx-4 mb-6 bg-background px-4 pt-4 shadow-sm">
-      <header className="mb-3 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Compras Coletivas</h1>
-          <p className="text-sm text-muted-foreground">Produtos, pedidos, taxas e entregas</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="mb-4 flex flex-wrap items-end justify-between gap-4 border-b border-border py-4">
+        <div><h1 className="text-2xl font-semibold tracking-tight">Controle de pendências</h1><p className="text-sm text-muted-foreground">Pedidos organizados pela data de cadastro</p></div>
+        <div className="flex items-center gap-2">
           <span className={`text-xs ${status === "error" ? "text-destructive" : "text-muted-foreground"}`}>
-            {STATUS_TEXT[status]}
-            {status === "error" && <button className="ml-1 underline" onClick={() => void retry()}>Tentar de novo</button>}
+            {STATUS_TEXT[status]} {status === "error" && <button className="underline" onClick={() => void retry()}>Tentar de novo</button>}
           </span>
-          <Button variant="outline" size="sm" disabled={loggingOut} onClick={onLogout}>
-            <LogOut className="h-4 w-4" />Sair
-          </Button>
+          <Button variant="outline" size="sm" disabled={loggingOut} onClick={onLogout}><LogOut className="h-4 w-4" />Sair</Button>
         </div>
       </header>
-
-      <nav className="flex flex-wrap items-center gap-1 border-b border-border">
-        {data.rounds.map((r) => (
-          <button
-            key={r.id}
-            onClick={() => setTab(r.id)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${active?.id === r.id ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          >
-            {r.name}
-          </button>
-        ))}
-        <button onClick={addRound} className="ml-2 px-3 py-2 text-sm text-primary hover:underline">+ Nova compra</button>
+      <form className="mb-4 flex flex-wrap gap-2" onSubmit={addClient}>
+        <Input className="min-w-48 flex-1" aria-label="Nome do novo cliente" placeholder="Nome do novo cliente" value={newName} onChange={(event) => setNewName(event.target.value)} />
+        <Button type="submit">Adicionar pedido</Button>
+      </form>
+      <nav className="mb-5 flex flex-wrap gap-2" aria-label="Períodos dos pedidos">
+        <Button type="button" size="sm" variant={period === "pendentes" ? "default" : "outline"} onClick={() => setPeriod("pendentes")}>Pendentes ({pendingCount})</Button>
+        {months.map((month) => <Button key={month} type="button" size="sm" variant={period === month ? "default" : "outline"} onClick={() => setPeriod(month)}>{month.slice(5, 7)}/{month.slice(0, 4)}</Button>)}
+        {hasUndated && <Button type="button" size="sm" variant={period === "sem-data" ? "default" : "outline"} onClick={() => setPeriod("sem-data")}>Sem data</Button>}
       </nav>
-      </div>
-
-      {active && <RoundView key={active.id} data={data} setData={setData} roundId={active.id} onUnauthorized={onUnauthorized} />}
+      {!data.rounds.length && <p className="text-sm text-muted-foreground">Nenhum pedido cadastrado.</p>}
+      {data.rounds.map((round) => <RoundView key={round.id} data={data} setData={setData} roundId={round.id} period={period} onUnauthorized={onUnauthorized} />)}
     </div>
   );
 }
@@ -294,16 +289,17 @@ function RoundView({
   data,
   setData,
   roundId,
+  period,
   onUnauthorized,
 }: {
   data: Data;
   setData: (d: Data) => void;
   roundId: string;
+  period: string;
   onUnauthorized: () => void;
 }) {
   const round = data.rounds.find((r) => r.id === roundId);
   const [q, setQ] = useState("");
-  const [newName, setNewName] = useState("");
   const [showProducts, setShowProducts] = useState(false);
   const [showSummary, setShowSummary] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
@@ -334,7 +330,12 @@ function RoundView({
   const taxPerUnit = roundTaxPerUnit(round);
   const totals = round.clients.map((c) => clientTotals(c, round.products, mixFee, taxPerUnit));
   const grand = totals.reduce((s, t) => s + t.total, 0);
-  const clients = round.clients.filter((c) => matchesClientSearch(c, q)).sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
+  const clients = round.clients.filter((c) => {
+    const date = c.createdAt ? orderCalendarDate(c.createdAt) : null;
+    const inPeriod = period === "pendentes" ? (!c.items.length || c.items.some((item) => !item.delivered)) : period === "sem-data" ? !date : date?.startsWith(period);
+    return inPeriod && matchesClientSearch(c, q);
+  }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
+  const groups = groupOrdersByDate(clients);
 
   return (
     <section>
@@ -343,7 +344,7 @@ function RoundView({
         aria-expanded={showSummary}
         onClick={() => setShowSummary((v) => !v)}
       >
-        {showSummary ? "▾ Ocultar resumo da compra" : `▸ Mostrar resumo da compra (${round.clients.length} clientes · ${brl(grand)})`}
+        {showSummary ? "▾ Ocultar resumo" : `▸ Mostrar resumo (${round.clients.length} clientes · ${brl(grand)})`}
       </button>
       {showSummary && (
       <>
@@ -366,14 +367,11 @@ function RoundView({
         <button className="ml-auto text-primary hover:underline" onClick={() => setShowProducts((v) => !v)}>
           {showProducts ? "Ocultar tabela de preços" : `Tabela de preços (${round.products.length} produtos)`}
         </button>
-        <button className="text-muted-foreground hover:text-destructive" onClick={() => {
-          if (confirm(`Excluir a aba "${round.name}" e todos os pedidos?`)) setData({ ...data, rounds: data.rounds.filter((r) => r.id !== roundId) });
-        }}>Excluir aba</button>
       </div>
 
       {showProducts && (
         <div className="mb-6 rounded-lg border border-border p-4">
-          <h2 className="mb-3 text-sm font-semibold">Tabela de preços desta compra</h2>
+          <h2 className="mb-3 text-sm font-semibold">Tabela de preços</h2>
           <Products products={round.products} setProducts={(ps) => setRound({ products: ps })} />
         </div>
       )}
@@ -382,10 +380,6 @@ function RoundView({
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input className="flex-1 min-w-48" aria-label="Buscar por nome, telefone ou CPF" placeholder="Buscar por nome, telefone ou CPF…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!newName.trim()) return; setClients((cs) => [...cs, newClient(newName.trim())]); setNewName(""); }}>
-          <input className={input} placeholder="Nome do novo cliente" value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <button className={btn}>Adicionar cliente</button>
-        </form>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-3 border-y border-border py-3">
         <label className="flex items-center gap-2 text-sm">
@@ -403,10 +397,15 @@ function RoundView({
         {pdfError && <span role="alert" className="text-sm text-destructive">{pdfError}</span>}
       </div>
       <div className="space-y-4">
-        {clients.map((c) => (
+        {[...groups].map(([date, dayClients]) => (
+          <section key={date} className="space-y-3">
+            <h2 className="font-semibold">{date === "sem-data" ? "Data não registrada" : date.split("-").reverse().join("/")}</h2>
+            {dayClients.map((c) => (
           <ClientCard key={c.id} requests={(reqs.data ?? []).filter((x) => x.client_id === c.id)} onRequestsChanged={() => void qc.invalidateQueries({ queryKey: ["extra-requests"] })} onUnauthorized={onUnauthorized} client={c} products={round.products} pix={round.pix ?? ""} mixFee={mixFee} taxPerUnit={taxPerUnit} onChange={updateClient}
             selected={selected.includes(c.id)} onSelect={(checked) => setSelected(checked ? [...selected, c.id] : selected.filter((id) => id !== c.id))}
             onDelete={() => confirm(`Remover ${c.name}?`) && setClients((cs) => cs.filter((x) => x.id !== c.id))} />
+            ))}
+          </section>
         ))}
       </div>
     </section>
