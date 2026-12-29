@@ -100,7 +100,6 @@ function Cadastro() {
           </div>
         )}
         {q.data && <ContactForm row={q.data} token={token} branded={branded} />}
-        {q.data && <ExtrasForm token={token} branded={branded} />}
         {branded && (
           <footer className="mt-10 flex flex-col items-center gap-2 border-t border-border pt-6 text-center text-[0.65rem] uppercase tracking-[0.18em] text-muted-foreground">
             <span className="font-display text-xs tracking-[0.2em] text-gold">China De Verdade</span>
@@ -234,55 +233,6 @@ function ContactForm({ row, token, branded }: { row: Row; token: string; branded
         </form>
       </section>
     </div>
-  );
-}
-
-type Extras = { catalog: { id: string; name: string; price: number | null }[]; requests: { product_id: string; qty: number }[] };
-const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
-function ExtrasForm({ token, branded }: { token: string; branded: boolean }) {
-  const q = useQuery({
-    queryKey: ["extras-by-token", token],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("extras_by_token", { _token: token });
-      if (error) throw error;
-      return (data ?? { catalog: [], requests: [] }) as unknown as Extras;
-    },
-  });
-  const [qty, setQty] = useState<Record<string, number>>({});
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (q.data) setQty(Object.fromEntries(q.data.requests.map((r) => [r.product_id, r.qty])));
-  }, [q.data]);
-  if (!q.data || q.data.catalog.length === 0) return null;
-  const total = q.data.catalog.reduce((s, p) => s + (p.price ?? 0) * (qty[p.id] ?? 0), 0);
-  const change = (id: string, d: number) => { setMsg(""); setQty((s) => ({ ...s, [id]: Math.max(0, Math.min(50, (s[id] ?? 0) + d)) })); };
-  const save = async () => {
-    setBusy(true); setMsg("");
-    const items = Object.entries(qty).filter(([, n]) => n > 0).map(([product_id, n]) => ({ product_id, qty: n }));
-    const { error } = await supabase.rpc("submit_extras_by_token", { _token: token, _items: items });
-    setBusy(false);
-    setMsg(error ? "Não foi possível enviar. Tente de novo." : items.length ? "Pedido de extras enviado! A organização confirma depois do pagamento." : "Pedido de extras removido.");
-  };
-  return (
-    <section className={branded ? "client-panel mt-5 rounded-xl p-5" : "mt-8 rounded-lg border border-border bg-card p-4"}>
-      <h2 className={branded ? "font-display text-xl font-semibold" : "text-lg font-semibold"}>Produtos extras</h2>
-      <p className={branded ? "mb-3 mt-2 text-xs leading-5 text-muted-foreground" : "mb-3 text-xs text-muted-foreground"}>Quer adicionar algum produto? Escolha a quantidade e envie. Os extras só entram no seu pedido depois que a organização confirmar o pagamento.</p>
-      <ul className="space-y-2">
-        {q.data.catalog.map((p) => (
-          <li key={p.id} className={`flex items-center gap-2 border-t border-border text-sm ${branded ? "pt-3" : "pt-2"}`}>
-            <span className="flex-1">{p.name}<span className="block text-xs text-muted-foreground">{p.price == null ? "valor a definir" : brl(p.price)}</span></span>
-            <Button type="button" size="sm" variant="outline" aria-label={`Diminuir ${p.name}`} onClick={() => change(p.id, -1)}>−</Button>
-            <span className="w-6 text-center">{qty[p.id] ?? 0}</span>
-            <Button type="button" size="sm" variant="outline" aria-label={`Aumentar ${p.name}`} onClick={() => change(p.id, 1)}>+</Button>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-right text-sm">Total dos extras: <strong className={branded ? "text-gold" : ""}>{brl(total)}</strong></p>
-      {msg && <p role="status" className="mt-2 text-sm">{msg}</p>}
-      <Button className={branded ? "mt-4 h-11 w-full font-semibold" : "mt-3 w-full"} disabled={busy} onClick={() => void save()}>{busy ? "Enviando…" : "Enviar pedido de extras"}</Button>
-    </section>
   );
 }
 

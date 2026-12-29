@@ -83,27 +83,6 @@ export async function writeOrganizerContacts(contacts: Contact[]) {
   if (error) throw new Error("Não foi possível salvar os contatos.");
 }
 
-export type ExtraRequestRow = {
-  id: string;
-  client_id: string;
-  product_id: string;
-  qty: number;
-};
-
-export async function readOrganizerExtraRequests(): Promise<ExtraRequestRow[]> {
-  const { data, error } = await supabaseAdmin
-    .from("client_extra_requests")
-    .select("id, client_id, product_id, qty")
-    .order("created_at");
-  if (error) throw new Error("Não foi possível carregar os pedidos extras.");
-  return (data ?? []) as ExtraRequestRow[];
-}
-
-export async function deleteOrganizerExtraRequest(id: string) {
-  const { error } = await supabaseAdmin.from("client_extra_requests").delete().eq("id", id);
-  if (error) throw new Error("Não foi possível atualizar o pedido extra.");
-}
-
 export async function cleanupOrganizerClient(id: string) {
   await cleanupDeletedClient(id, {
     readState: readOrganizerState,

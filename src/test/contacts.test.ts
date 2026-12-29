@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isValidCpf } from "@/lib/cpf";
-import { validateExtraRequestId, validateOrganizerContacts } from "@/lib/organizer.functions";
+import { validateOrganizerContacts } from "@/lib/organizer.functions";
 import { mergeContacts, newClient, splitContacts, type Data } from "@/lib/store";
 
 const data = (): Data => ({
@@ -40,9 +40,4 @@ describe("CPF e endereço separados dos pedidos", () => {
     expect(() => validateOrganizerContacts({ contacts: [{ ...valid[0]!, rua: "x".repeat(201) }] })).toThrow("Campo de contato inválido.");
   });
 
-  it("aceita somente UUID válido ao confirmar ou recusar pedido extra", () => {
-    const id = "550e8400-e29b-41d4-a716-446655440000";
-    expect(validateExtraRequestId({ id })).toEqual({ id });
-    expect(() => validateExtraRequestId({ id: "invalido" })).toThrow("Pedido extra inválido.");
-  });
 });

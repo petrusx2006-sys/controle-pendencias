@@ -19,15 +19,6 @@ export function validateOrganizerContacts(data: { contacts: Contact[] }) {
   return data;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function validateExtraRequestId(data: { id: string }) {
-  if (!data || typeof data !== "object" || typeof data.id !== "string" || !UUID_RE.test(data.id)) {
-    throw new Error("Pedido extra inválido.");
-  }
-  return data;
-}
-
 export const getOrganizerAccess = createServerFn({ method: "GET" }).handler(async () => {
   const { getOrganizerSession } = await import("./organizer.server");
   const session = await getOrganizerSession();
@@ -87,21 +78,6 @@ export const saveOrganizerContacts = createServerFn({ method: "POST" })
     const { requireOrganizer, writeOrganizerContacts } = await import("./organizer.server");
     await requireOrganizer();
     await writeOrganizerContacts(data.contacts);
-    return { ok: true as const };
-  });
-
-export const getOrganizerExtraRequests = createServerFn({ method: "GET" }).handler(async () => {
-  const { readOrganizerExtraRequests, requireOrganizer } = await import("./organizer.server");
-  await requireOrganizer();
-  return readOrganizerExtraRequests();
-});
-
-export const deleteOrganizerExtraRequest = createServerFn({ method: "POST" })
-  .inputValidator(validateExtraRequestId)
-  .handler(async ({ data }) => {
-    const { deleteOrganizerExtraRequest: removeRequest, requireOrganizer } = await import("./organizer.server");
-    await requireOrganizer();
-    await removeRequest(data.id);
     return { ok: true as const };
   });
 
