@@ -18,6 +18,7 @@ import { fetchCep } from "@/lib/cep";
 import { createClientPdf, downloadClientPdf } from "@/lib/client-pdf";
 import { useCloudData } from "@/lib/cloud-store";
 import { matchesClientSearch } from "@/lib/client-search";
+import { orderCalendarDate, orderDeadline } from "@/lib/order-date";
 import { formatCep, formatPhone, onlyDigits } from "@/lib/cpf";
 import {
   brl, clientTotals, roundMixFee, roundTaxPerUnit, newClient, newRound, uid,
@@ -574,6 +575,9 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
   };
   const allDelivered = c.items.length > 0 && c.items.every((i) => i.delivered);
   const deliveredCount = c.items.filter((i) => i.delivered).length;
+  const calendarDate = c.createdAt ? orderCalendarDate(c.createdAt) : null;
+  const deadline = c.createdAt && c.deliveryBusinessDays ? orderDeadline(c.createdAt, c.deliveryBusinessDays) : null;
+  const displayDate = (date: string) => date.split("-").reverse().join("/");
 
   return (
     <div className={`rounded-lg border p-4 transition-colors ${allDelivered ? "border-delivered-border bg-delivered-soft" : "border-border bg-card"}`}>
@@ -604,7 +608,36 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
       </div>
 
       <div className="mb-2 flex flex-wrap items-center gap-3">
+        <span className="text-xs text-muted-foreground">Cadastro: {calendarDate ? displayDate(calendarDate) : "data não registrada"}</span>
+        <label className="flex items-center gap-2 text-xs">Prazo combinado (dias úteis)
+          <input type="number" min={1} max={1000} step={1} className={`${input} w-20`} value={c.deliveryBusinessDays ?? ""} onChange={(e) => {
+            const value = e.target.value;
+            if (!value) onChange({ ...c, deliveryBusinessDays: undefined });
+            else if (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 1000) onChange({ ...c, deliveryBusinessDays: Number(value) });
+          }} />
+        </label>
+        {deadline && <span className={`text-xs ${deadline.overdue && !allDelivered ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
+          Prazo: {displayDate(deadline.dueDate)} · {deadline.elapsed} dias úteis decorridos{!allDelivered && (deadline.overdue ? " · Atrasado" : ` · ${deadline.remaining} restantes`)}
+        </span>}
         <button className="text-xs text-primary hover:underline" onClick={() => setShowAddr((v) => !v)}>
+          {showAddr ? "▾ Ocultar endereço e CPF" : "▸ Mostrar endereço e CPF"}
+        </button>
+        <button className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60" disabled={linkMsg === "Gerando…"} onClick={() => void copyLink()}>
+          <Link2 className="h-3.5 w-3.5" />{linkMsg || "Copiar link do cliente"}
+        </button>
+        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          Telefone
+          <input
+            className={`${input} w-36 py-0.5 text-xs`}
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="(92) 98123-4567"
+            value={c.telefone ?? ""}
+            onChange={(e) => onChange({ ...c, telefone: formatPhone(e.target.value) })}
+          />
+        </label>
+        <button
+ className="text-xs text-primary hover:underline" onClick={() => setShowAddr((v) => !v)}>
           {showAddr ? "▾ Ocultar endereço e CPF" : "▸ Mostrar endereço e CPF"}
         </button>
         <button className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60" disabled={linkMsg === "Gerando…"} onClick={() => void copyLink()}>
@@ -765,4 +798,5 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
     </div>
   );
 }
+
 

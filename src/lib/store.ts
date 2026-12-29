@@ -5,6 +5,7 @@ export type Client = {
   id: string;
   name: string;
   createdAt?: string;
+  deliveryBusinessDays?: number;
   telefone?: string;
   nome_completo?: string;
   cpf?: string;
