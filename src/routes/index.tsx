@@ -46,12 +46,8 @@ const btnGhost = "rounded-md border border-border px-3 py-1.5 text-sm hover:bg-m
 
 const toNum = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
 
-const PUBLISHED_URL = "https://controlerateios.lovable.app";
-// Link pessoal e secreto de cada ficha: o cliente só vê o próprio pedido e os próprios dados.
-const clientLink = (token: string) => {
-  const origin = window.location.origin;
-  return `${origin.includes("id-preview--") || origin.includes("localhost") ? PUBLISHED_URL : origin}/cadastro/${token}`;
-};
+// Links de clientes pertencem à mesma instalação que os criou.
+const clientLink = (token: string) => `${window.location.origin}/cadastro/${token}`;
 
 const STATUS_TEXT: Record<string, string> = {
   loading: "Carregando…", saving: "Salvando…", saved: "Tudo salvo", error: "Não foi possível salvar", forbidden: "Sessão expirada",
@@ -769,3 +765,4 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
     </div>
   );
 }
+

@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CadastroIndexRouteImport } from './routes/cadastro.index'
 import { Route as CadastroTokenRouteImport } from './routes/cadastro.$token'
-import { Route as ApiPublicSyncRateioRouteImport } from './routes/api/public/sync-rateio'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,49 +28,39 @@ const CadastroTokenRoute = CadastroTokenRouteImport.update({
   path: '/cadastro/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicSyncRateioRoute = ApiPublicSyncRateioRouteImport.update({
-  id: '/api/public/sync-rateio',
-  path: '/api/public/sync-rateio',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro/': typeof CadastroIndexRoute
-  '/api/public/sync-rateio': typeof ApiPublicSyncRateioRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro': typeof CadastroIndexRoute
-  '/api/public/sync-rateio': typeof ApiPublicSyncRateioRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro/': typeof CadastroIndexRoute
-  '/api/public/sync-rateio': typeof ApiPublicSyncRateioRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/cadastro/$token' | '/cadastro/' | '/api/public/sync-rateio'
+  fullPaths: '/' | '/cadastro/$token' | '/cadastro/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/cadastro/$token' | '/cadastro' | '/api/public/sync-rateio'
+  to: '/' | '/cadastro/$token' | '/cadastro'
   id:
     | '__root__'
     | '/'
     | '/cadastro/$token'
     | '/cadastro/'
-    | '/api/public/sync-rateio'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CadastroTokenRoute: typeof CadastroTokenRoute
   CadastroIndexRoute: typeof CadastroIndexRoute
-  ApiPublicSyncRateioRoute: typeof ApiPublicSyncRateioRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -97,13 +86,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CadastroTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/sync-rateio': {
-      id: '/api/public/sync-rateio'
-      path: '/api/public/sync-rateio'
-      fullPath: '/api/public/sync-rateio'
-      preLoaderRoute: typeof ApiPublicSyncRateioRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -111,7 +93,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CadastroTokenRoute: CadastroTokenRoute,
   CadastroIndexRoute: CadastroIndexRoute,
-  ApiPublicSyncRateioRoute: ApiPublicSyncRateioRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
@@ -126,3 +107,4 @@ declare module '@tanstack/react-start' {
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }
+

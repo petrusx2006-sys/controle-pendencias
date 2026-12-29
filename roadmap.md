@@ -21,15 +21,6 @@
 - [x] Usar a identidade visual de marca somente nas compras seguintes, sem mudar o painel ou a cobrança.
 - [x] Testar os dois visuais em links reais.
 
-# API de sincronização
-- [x] Compatibilizar o envio anterior com produtos, preços unitários e referências dos itens, preservando dados e reenvios.
-- [ ] Publicar atualização após validação e conferir a rota publicada.
-- [x] Criar GET/POST autenticados para rodadas, clientes e contatos, sem alterar outras compras.
-- [x] Garantir gravação conjunta e validar autenticação, entradas e reenvios nos testes.
-- [x] Solicitar publicação da rota e explicar a chave de integração compartilhada.
-- [x] Configurar SYNC_SECRET neste aplicativo (falta salvar a mesma chave no aplicativo da Compra Coletiva).
-- [ ] Verificar sincronização real autenticada após configurar a mesma chave na Compra Coletiva.
-
 # Transportadoras na cobrança
 - [x] Cadastrar transportadoras e valores por cliente, preservando o frete único existente.
 - [x] Numerar as opções e calcular cada total com extras e PIX na mensagem de WhatsApp.
