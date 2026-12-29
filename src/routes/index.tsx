@@ -5,6 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Link2, Loader2, LockKeyhole, LogOut, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WhatsappImport } from "@/components/WhatsappImport";
+import { OrganizerMenu } from "@/components/OrganizerMenu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { saveProductCatalog } from "@/lib/product-catalog";
 import { buildWhatsappOrder, type WhatsappDraft } from "@/lib/whatsapp-import";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -194,6 +197,8 @@ function OrganizerPanel({
 }) {
   const { data, setData, deleteClient, status, retry } = useCloudData({ onUnauthorized });
   const [period, setPeriod] = useState("pendentes");
+  const [section, setSection] = useState<"orders" | "products">("orders");
+  const [clientOpen, setClientOpen] = useState(false);
 
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
   const allClients = data.rounds.flatMap((round) => round.clients);
@@ -210,6 +215,8 @@ function OrganizerPanel({
     const updated = { ...first, clients: [...first.clients, client] };
     setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
     setPeriod(orderCalendarDate(client.createdAt!)!.slice(0, 7));
+    setClientOpen(false);
+    setSection("orders");
   };
 
   const importClient = (draft: WhatsappDraft) => {
@@ -218,10 +225,14 @@ function OrganizerPanel({
     const updated = { ...first, products, clients: [...first.clients, client] };
     setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
     setPeriod(orderCalendarDate(client.createdAt!)!.slice(0, 7));
+    setClientOpen(false);
+    setSection("orders");
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-8">
+    <div className="flex min-h-screen">
+      <OrganizerMenu onOrders={() => setSection("orders")} onAddClient={() => setClientOpen(true)} onProducts={() => setSection("products")} />
+      <main className="mx-auto min-w-0 w-full max-w-6xl px-4 pb-8">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-4 border-b border-border py-4">
         <div><h1 className="text-2xl font-semibold tracking-tight">Controle de pendências</h1><p className="text-sm text-muted-foreground">Pedidos organizados pela data de cadastro</p></div>
         <div className="flex items-center gap-2">
@@ -231,7 +242,23 @@ function OrganizerPanel({
           <Button variant="outline" size="sm" disabled={loggingOut} onClick={onLogout}><LogOut className="h-4 w-4" />Sair</Button>
         </div>
       </header>
-      <WhatsappImport onSave={importClient} onSaveName={addClient} />
+      <Dialog open={clientOpen} onOpenChange={setClientOpen}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader><DialogTitle>Adicionar cliente</DialogTitle><DialogDescription>Digite o nome ou cole o formulário recebido pelo WhatsApp.</DialogDescription></DialogHeader>
+          <WhatsappImport onSave={importClient} onSaveName={addClient} />
+        </DialogContent>
+      </Dialog>
+      {section === "products" ? (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Tabela de produtos</h2><p className="text-sm text-muted-foreground">Cadastre produtos e preços para usar nos pedidos.</p></div><Button type="button" variant="outline" onClick={() => setSection("orders")}>Voltar aos pedidos</Button></div>
+          {(data.rounds.length ? data.rounds : [null]).map((round, index) => (
+            <div key={round?.id ?? "new"} className="rounded-lg border border-border p-4">
+              {data.rounds.length > 1 && <h3 className="mb-3 font-medium">{index === 0 ? "Catálogo principal" : `Catálogo anterior: ${round?.name}`}</h3>}
+              <Products products={round?.products ?? []} setProducts={(products) => setData(saveProductCatalog(data, round?.id ?? null, products))} />
+            </div>
+          ))}
+        </section>
+      ) : <>
       <nav className="mb-5 flex flex-wrap gap-2" aria-label="Períodos dos pedidos">
         <Button type="button" size="sm" variant={period === "pendentes" ? "default" : "outline"} onClick={() => setPeriod("pendentes")}>Pendentes ({pendingCount})</Button>
         <Button type="button" size="sm" variant={period === "entregues" ? "default" : "outline"} onClick={() => setPeriod("entregues")}>Entregues ({deliveredCount})</Button>
@@ -241,6 +268,8 @@ function OrganizerPanel({
       </nav>
       {!data.rounds.length && <p className="text-sm text-muted-foreground">Nenhum pedido cadastrado.</p>}
       {data.rounds.map((round) => <RoundView key={round.id} data={data} setData={setData} deleteClient={deleteClient} roundId={round.id} period={period} />)}
+      </>}
+      </main>
     </div>
   );
 }
@@ -305,7 +334,6 @@ function RoundView({
   const round = data.rounds.find((r) => r.id === roundId);
   const [q, setQ] = useState("");
   const [orderFilter, setOrderFilter] = useState("");
-  const [showProducts, setShowProducts] = useState(false);
   const [showSummary, setShowSummary] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
   const [pdfError, setPdfError] = useState("");
@@ -348,17 +376,8 @@ function RoundView({
       <div className="mb-4 flex flex-wrap gap-6 rounded-lg bg-muted px-4 py-3 text-sm">
         <span>{round.clients.length} clientes</span>
         <span>Total geral: <strong>{brl(grand)}</strong></span>
-        <button className="ml-auto text-primary hover:underline" onClick={() => setShowProducts((v) => !v)}>
-          {showProducts ? "Ocultar tabela de preços" : `Tabela de preços (${round.products.length} produtos)`}
-        </button>
       </div>
 
-      {showProducts && (
-        <div className="mb-6 rounded-lg border border-border p-4">
-          <h2 className="mb-3 text-sm font-semibold">Tabela de preços</h2>
-          <Products products={round.products} setProducts={(ps) => setRound({ products: ps })} />
-        </div>
-      )}
       </>
       )}
 
