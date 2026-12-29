@@ -8,7 +8,7 @@ import {
   saveOrganizerState,
 } from "./organizer.functions";
 import {
-  EMPTY_CONTACT_KEY, contactKey, mergeContacts, migrateMixFees, seed, splitContacts,
+  EMPTY_CONTACT_KEY, contactKey, mergeContacts, seed, splitContacts,
   type Data,
 } from "./store";
 
@@ -159,7 +159,6 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
           // Um novo banco começa vazio, sem recuperar dados de outro aplicativo.
           base = seed();
         }
-        base = migrateMixFees(base);
         const merged = mergeContacts(base, rows);
         latest.current = merged;
         if (!first) savedBlob.current = JSON.stringify(splitContacts(merged).blob);

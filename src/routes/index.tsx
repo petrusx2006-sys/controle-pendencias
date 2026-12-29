@@ -23,7 +23,7 @@ import { matchesClientSearch } from "@/lib/client-search";
 import { groupOrdersByDate, orderCalendarDate, orderDeadline } from "@/lib/order-date";
 import { formatCep, formatPhone, onlyDigits } from "@/lib/cpf";
 import {
-  brl, clientTotals, roundMixFee, roundTaxPerUnit, newClient, newRound, uid,
+  brl, clientTotals, newClient, newRound, uid,
   type Client, type Data, type Product,
   chargeMessage,
 } from "@/lib/store";
@@ -341,9 +341,7 @@ function RoundView({
     return { ...c, deliveredAt: delivered ? (x.deliveredAt ?? new Date().toISOString()) : undefined };
   }));
 
-  const mixFee = roundMixFee(round);
-  const taxPerUnit = roundTaxPerUnit(round);
-  const totals = round.clients.map((c) => clientTotals(c, round.products, mixFee, taxPerUnit));
+  const totals = round.clients.map((c) => clientTotals(c, round.products));
   const grand = totals.reduce((s, t) => s + t.total, 0);
   const clients = round.clients.filter((c) => {
     const date = c.createdAt ? orderCalendarDate(c.createdAt) : null;
@@ -371,15 +369,6 @@ function RoundView({
       <div className="mb-4 flex flex-wrap gap-6 rounded-lg bg-muted px-4 py-3 text-sm">
         <span>{round.clients.length} clientes</span>
         <span>Total geral: <strong>{brl(grand)}</strong></span>
-        <label className="flex items-center gap-1">Taxa de mix: R$
-          <input className={`${input} w-20`} defaultValue={String(mixFee).replace(".", ",")} onBlur={(e) => { const v = toNum(e.target.value); if (v != null && !Number.isNaN(v)) setRound({ mixFee: v }); }} />
-          por unidade (M)</label>
-        <label className="flex items-center gap-1">Imposto: R$
-          <input className={`${input} w-20`} placeholder="0,00" aria-label="Imposto por produto" defaultValue={round.taxPerUnit != null ? String(round.taxPerUnit).replace(".", ",") : ""} onBlur={(e) => { const v = toNum(e.target.value); if (v == null || !Number.isNaN(v)) setRound({ taxPerUnit: v ?? undefined }); }} />
-          por produto</label>
-        <label className="flex items-center gap-1">Chave PIX:
-          <input className={`${input} w-48`} placeholder="CPF, e-mail, telefone…" aria-label="Chave PIX" defaultValue={round.pix ?? ""} onBlur={(e) => setRound({ pix: e.target.value.trim() || undefined })} />
-        </label>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={!!round.extrasOpen} onChange={(e) => setRound({ extrasOpen: e.target.checked || undefined })} />
           Clientes podem pedir extras pelo link
@@ -424,7 +413,7 @@ function RoundView({
           <section key={date} className="space-y-3">
             <h2 className="font-semibold">{date === "sem-data" ? "Data não registrada" : date.split("-").reverse().join("/")}</h2>
             {dayClients.map((c) => (
-          <ClientCard key={c.id} requests={(reqs.data ?? []).filter((x) => x.client_id === c.id)} onRequestsChanged={() => void qc.invalidateQueries({ queryKey: ["extra-requests"] })} onUnauthorized={onUnauthorized} client={c} products={round.products} pix={round.pix ?? ""} mixFee={mixFee} taxPerUnit={taxPerUnit} onChange={updateClient}
+          <ClientCard key={c.id} requests={(reqs.data ?? []).filter((x) => x.client_id === c.id)} onRequestsChanged={() => void qc.invalidateQueries({ queryKey: ["extra-requests"] })} onUnauthorized={onUnauthorized} client={c} products={round.products} onChange={updateClient}
             selected={selected.includes(c.id)} onSelect={(checked) => setSelected(checked ? [...selected, c.id] : selected.filter((id) => id !== c.id))}
             onDelete={() => { if (confirm(`Excluir a ficha de ${c.name} e seus pedidos? Os dados de contato e links também serão removidos. Esta ação não pode ser desfeita.`)) deleteClient(roundId, c.id); }} />
             ))}
@@ -512,12 +501,11 @@ function ShippingEditor({ client: c, onChange }: { client: Client; onChange: (c:
   );
 }
 
-function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, onDelete, selected, onSelect, requests, onRequestsChanged, onUnauthorized }: { requests: ExtraRequest[]; onRequestsChanged: () => void; onUnauthorized: () => void; pix: string; client: Client; products: Product[]; mixFee: number; taxPerUnit: number; onChange: (c: Client) => void; onDelete: () => void; selected: boolean; onSelect: (checked: boolean) => void }) {
-  const t = clientTotals(c, products, mixFee, taxPerUnit);
+function ClientCard({ client: c, products, onChange, onDelete, selected, onSelect, requests, onRequestsChanged, onUnauthorized }: { requests: ExtraRequest[]; onRequestsChanged: () => void; onUnauthorized: () => void; client: Client; products: Product[]; onChange: (c: Client) => void; onDelete: () => void; selected: boolean; onSelect: (checked: boolean) => void }) {
+  const t = clientTotals(c, products);
   const removeExtraRequest = useServerFn(deleteOrganizerExtraRequest);
   const [pid, setPid] = useState(products[0]?.id ?? "");
   const [qty, setQty] = useState("1");
-  const [type, setType] = useState<"L" | "M">("M");
   const [showAddr, setShowAddr] = useState(true);
   const [open, setOpen] = useState(false);
   const [linkMsg, setLinkMsg] = useState("");
@@ -575,9 +563,8 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
       setLinkMsg("Complete transportadora e valor");
       return void setTimeout(() => setLinkMsg(""), 3000);
     }
-    if (!pix && !confirm("A chave PIX desta compra não foi preenchida. Enviar mesmo assim?")) return;
     const phone = digits.startsWith("55") ? digits : `55${digits}`;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(chargeMessage(c, products, pix))}`, "_blank", "noopener");
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(chargeMessage(c, products))}`, "_blank", "noopener");
   };
   const [reqMsg, setReqMsg] = useState("");
   const resolveRequest = async (rq: ExtraRequest, paid: boolean) => {
@@ -592,7 +579,7 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
       return;
     }
     setReqMsg("");
-    if (paid) onChange({ ...c, items: [...c.items, { id: uid(), productId: rq.product_id, qty: rq.qty, type: "L", delivered: false, extra: true }] });
+    if (paid) onChange({ ...c, items: [...c.items, { id: uid(), productId: rq.product_id, qty: rq.qty, delivered: false, extra: true }] });
     onRequestsChanged();
   };
   const allDelivered = c.items.length > 0 && c.items.every((i) => i.delivered);
@@ -681,7 +668,7 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
           <MessageCircle className="h-3.5 w-3.5" />WhatsApp
         </button>
         <button
-          title="Enviar cobrança (pedido, frete, extras, total e PIX) pelo WhatsApp"
+          title="Enviar cobrança (pedido, frete, extras e total) pelo WhatsApp"
           className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60"
           disabled={onlyDigits(c.telefone ?? "").length < 10}
           onClick={openCharge}
@@ -730,7 +717,7 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
 
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted-foreground">
-          <tr><th className="w-10 py-1">Entr.</th><th>Produto</th><th className="w-16">Qtd</th><th className="w-20">Tipo</th><th className="w-28 text-right">Unit.</th><th className="w-24 text-right">Mix</th><th className="w-28 text-right">Subtotal</th><th className="w-8" /></tr>
+          <tr><th className="w-10 py-1">Entr.</th><th>Produto</th><th className="w-16">Qtd</th><th className="w-28 text-right">Unit.</th><th className="w-28 text-right">Subtotal</th><th className="w-8" /></tr>
         </thead>
         <tbody>
           {c.items.map((i) => {
@@ -741,13 +728,7 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
                 <td className="py-1.5"><input type="checkbox" className="h-4 w-4 accent-primary" checked={i.delivered} onChange={(e) => setItem({ delivered: e.target.checked })} /></td>
                 <td className={i.delivered ? "line-through" : ""}>{p?.name ?? "Produto removido"}{i.extra && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground no-underline">extra pago</span>}</td>
                 <td><input key={i.qty} type="number" min={1} className={`${input} w-14`} defaultValue={i.qty} onFocus={(e) => e.target.select()} onBlur={(e) => { const n = Math.max(1, Math.floor(Number(e.target.value)) || 1); if (n !== i.qty) setItem({ qty: n }); else e.target.value = String(n); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></td>
-                <td>
-                  <select className={input} value={i.type} onChange={(e) => setItem({ type: e.target.value as "L" | "M" })}>
-                    <option value="L">(L) Lote</option><option value="M">(M) Mix</option>
-                  </select>
-                </td>
                 <td className="text-right">{p?.price == null ? <span className="text-destructive">a definir</span> : brl(p.price)}</td>
-                <td className="text-right">{i.type === "M" ? brl(mixFee * i.qty) : "—"}</td>
                 <td className="text-right">{p?.price == null ? "—" : brl(p.price * i.qty)}</td>
                 <td className="text-right"><button className="text-muted-foreground hover:text-destructive" onClick={() => onChange({ ...c, items: c.items.filter((x) => x.id !== i.id) })}>✕</button></td>
               </tr>
@@ -780,25 +761,18 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
           {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <input type="number" min={1} className={`${input} w-16`} value={qty} onChange={(e) => setQty(e.target.value)} />
-        <select className={input} value={type} onChange={(e) => setType(e.target.value as "L" | "M")}>
-          <option value="L">(L) Lote</option><option value="M">(M) Mix</option>
-        </select>
-        <button className={btnGhost} onClick={() => pid && onChange({ ...c, items: [...c.items, { id: uid(), productId: pid, qty: Math.max(1, Number(qty) || 1), type, delivered: false }] })}>+ Adicionar item</button>
+        <button className={btnGhost} onClick={() => pid && onChange({ ...c, items: [...c.items, { id: uid(), productId: pid, qty: Math.max(1, Number(qty) || 1), delivered: false }] })}>+ Adicionar item</button>
       </div>
 
       <ShippingEditor client={c} onChange={onChange} />
 
       <div className="mt-4 flex flex-wrap items-end gap-4">
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Imposto ({t.unidades} × {brl(taxPerUnit)})
-          <span className="rounded-md border border-border bg-muted px-2 py-1 text-sm font-medium text-foreground">{brl(t.imposto)}</span>
-        </div>
-        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
           Total extras
           <span className="rounded-md border border-border bg-muted px-2 py-1 text-sm font-medium text-foreground">{brl(t.adicionalTotal)}</span>
         </div>
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Imposto + Frete + Adicional
+          Frete + Adicional
           <span className="rounded-md border border-border bg-muted px-2 py-1 text-sm font-semibold text-foreground">{brl(t.cobrancas)}</span>
         </div>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -806,9 +780,9 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
           <input className={`${input} w-44`} value={c.adicionalNota} onChange={(e) => onChange({ ...c, adicionalNota: e.target.value })} />
         </label>
         <div className="ml-auto text-right text-sm">
-          <div className="text-muted-foreground">Produtos {brl(t.produtos)} · Mix {brl(t.mix)}</div>
+          <div className="text-muted-foreground">Produtos {brl(t.produtos)}</div>
           <div className="text-muted-foreground">
-            Imposto {brl(t.imposto)} + Frete {brl(c.frete ?? 0)} + Total extras {brl(t.adicionalTotal)} = <strong className="text-foreground">{brl(t.cobrancas)}</strong>
+            Frete {brl(c.frete ?? 0)} + Total extras {brl(t.adicionalTotal)} = <strong className="text-foreground">{brl(t.cobrancas)}</strong>
           </div>
           <div className="text-lg font-semibold">{brl(t.total)}</div>
           {t.pendentes > 0 && <div className="text-xs text-destructive">{t.pendentes} item(ns) sem preço</div>}
