@@ -1,4 +1,4 @@
-import { findMatchingProduct } from "@/lib/product-match";
+import { findMatchingProduct, findProductCandidates, type ProductAliases } from "@/lib/product-match";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,11 +16,11 @@ const fields: { key: keyof Omit<WhatsappDraft, "items" | "unrecognized">; label:
   { key: "state", label: "Estado" }, { key: "paymentMethod", label: "Forma de pagamento" },
 ];
 
-export function WhatsappImport({ onSave, onSaveName, products = [] }: { onSave: (draft: WhatsappDraft, orderDate: string) => void; onSaveName: (name: string, orderDate: string) => void; products?: Product[] }) {
+export function WhatsappImport({ onSave, onSaveName, products = [], aliases = {} }: { onSave: (draft: WhatsappDraft, orderDate: string) => void; onSaveName: (name: string, orderDate: string) => void; products?: Product[]; aliases?: ProductAliases }) {
   const [message, setMessage] = useState("");
   const [orderDate, setOrderDate] = useState(() => orderCalendarDate(new Date().toISOString()) ?? "");
   const [draft, setDraft] = useState<WhatsappDraft | null>(null);
-  const invalid = !orderDateTimestamp(orderDate) || !draft?.name.trim() || !draft.items.length || draft.items.some((item) => !item.name.trim() || !Number.isSafeInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 10000 || (products.length > 0 && !item.productId && !findMatchingProduct(item.name, products)));
+  const invalid = !orderDateTimestamp(orderDate) || !draft?.name.trim() || !draft.items.length || draft.items.some((item) => !item.name.trim() || !Number.isSafeInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 10000 || (!products.some((p) => p.id === item.productId && !p.archived) && !findMatchingProduct(item.name, products, aliases)));
   const addClient = () => {
     const text = message.trim();
     if (!text || !orderDateTimestamp(orderDate)) return;
@@ -31,7 +31,7 @@ export function WhatsappImport({ onSave, onSaveName, products = [] }: { onSave: 
       return;
     }
     const parsed = parseWhatsappMessage(text);
-    setDraft({ ...parsed, items: parsed.items.map((item) => ({ ...item, productId: findMatchingProduct(item.name, products)?.id })) });
+    setDraft({ ...parsed, items: parsed.items.map((item) => ({ ...item, productId: findMatchingProduct(item.name, products, aliases)?.id })) });
   };
   return (
     <section className="mb-4 rounded-lg border border-border p-4">
@@ -53,18 +53,20 @@ export function WhatsappImport({ onSave, onSaveName, products = [] }: { onSave: 
           <div className="space-y-2">
             <h3 className="font-medium">Produtos e quantidades</h3>
             {draft.items.map((item, index) => <div key={index} className="flex flex-wrap items-end gap-2">
-              <label className="min-w-48 flex-1 text-sm">Produto<Input value={item.name} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, name: event.target.value, productId: findMatchingProduct(event.target.value, products)?.id } : row) })} /></label>
+              <label className="min-w-48 flex-1 text-sm">Produto<Input value={item.name} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, name: event.target.value, productId: findMatchingProduct(event.target.value, products, aliases)?.id, learnAlias: false } : row) })} /></label>
               <label className="w-28 text-sm">Quantidade<Input type="number" min={1} max={10000} step={1} value={item.quantity ?? ""} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, quantity: event.target.value === "" ? null : Number(event.target.value) } : row) })} /></label>
               {products.length > 0 && <label className="min-w-48 flex-1 text-sm">Produto da tabela
-                <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={item.productId ?? ""} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, productId: event.target.value || undefined } : row) })}>
+                <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={item.productId ?? ""} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, productId: event.target.value || undefined, learnAlias: Boolean(event.target.value) } : row) })}>
                   <option value="">Selecione o produto da tabela</option>
                   {products.map((product) => <option key={product.id} value={product.id}>{product.name} — {product.price == null ? "sem preço" : brl(product.price)}</option>)}
                 </select>
               </label>}
+              {/\b(?:box|caixa)\s+com\s+10\b/i.test(item.name) && <p className="w-full text-xs text-destructive">A quantidade recebida pode ser de caixas. Confira e informe a quantidade de unidades.</p>}
+              {!item.productId && findProductCandidates(item.name, products).length > 0 && <div className="w-full text-xs">Sugestões para conferir: {findProductCandidates(item.name, products).map((product) => <button key={product.id} type="button" className="mr-2 underline" onClick={() => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, productId: product.id, learnAlias: true } : row) })}>{product.name}</button>)}</div>}
               <Button type="button" variant="outline" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== index) })}>Remover</Button>
             </div>)}
             <Button type="button" variant="outline" size="sm" onClick={() => setDraft({ ...draft, items: [...draft.items, { name: "", quantity: null, source: "" }] })}>Adicionar produto</Button>
-            <p className="text-xs text-muted-foreground">Confira as correspondências e quantidades. Para nomes não reconhecidos, selecione o produto da tabela.</p>
+            <p className="text-xs text-muted-foreground">Confira as correspondências e quantidades. Para nomes não reconhecidos ou sem dosagem, selecione o produto da tabela. O sistema memoriza nomes confirmados com dosagem; nenhum produto será criado automaticamente.</p>
           </div>
           {!!draft.unrecognized.length && <div className="rounded-md bg-muted p-3 text-sm"><p>Trechos não identificados — confira a mensagem:</p><ul className="list-inside list-disc">{draft.unrecognized.map((line, i) => <li key={i}>{line}</li>)}</ul></div>}
           <Button type="button" disabled={invalid} onClick={() => { onSave(draft, orderDate); setMessage(""); setDraft(null); }}>Cadastrar cliente e pedido</Button>

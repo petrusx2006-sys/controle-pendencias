@@ -34,7 +34,7 @@ export type Client = {
   enviadoEm?: string | undefined;
 };
 export type Round = { id: string; name: string; products: Product[]; clients: Client[]; mixFee?: number | undefined; taxPerUnit?: number | undefined; pix?: string | undefined; extrasOpen?: boolean | undefined };
-export type Data = { rounds: Round[]; importedRounds?: string[] };
+export type Data = { rounds: Round[]; importedRounds?: string[]; productAliases?: Record<string, { productId: string; productName: string }> };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 

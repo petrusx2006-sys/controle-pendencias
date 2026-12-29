@@ -40,7 +40,9 @@ describe("importação de mensagem", () => {
       { name: "Produto C", quantity: 1 }, { name: "Água para produtos", quantity: null },
     ]);
     expect(draft.paymentMethod).toBe("Pix");
-    expect(buildWhatsappOrder({ ...draft, items: draft.items.slice(0, 3) }, []).client.telefone).toBe("(11) 99999-9999");
+    expect(buildWhatsappOrder({ ...draft, items: draft.items.slice(0, 3) }, [
+      { id: "a", name: "Produto A 60mg", price: 1 }, { id: "b", name: "Produto B 20mg", price: 1 }, { id: "c", name: "Produto C", price: 1 },
+    ]).client.telefone).toBe("(11) 99999-9999");
   });
 
   it("lê quantidades seguidas de hífen e preserva hífens no nome do produto", () => {
@@ -66,8 +68,7 @@ describe("importação de mensagem", () => {
       { name: "Box 1 · Produto A · 60 mg (ampola)", quantity: 6 },
       { name: "Box 1 · Produto B · 20 mg", quantity: 2 },
     ]);
-    const order = buildWhatsappOrder(draft, []);
-    expect(order.products.every((product) => product.price === null)).toBe(true);
+    expect(() => buildWhatsappOrder(draft, [])).toThrow("Selecione o produto correspondente");
   });
 
   it("utiliza o produto escolhido na tabela sem substituir seu preço", () => {

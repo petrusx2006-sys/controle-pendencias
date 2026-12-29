@@ -1,3 +1,4 @@
+import { rememberProductAliases } from "@/lib/product-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
@@ -226,7 +227,8 @@ function OrganizerPanel({
     const client = { ...result.client, orderDate };
     const { products } = result;
     const updated = { ...first, products, clients: [...first.clients, client] };
-    setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
+    const productAliases = rememberProductAliases(data.productAliases ?? {}, draft.items, products);
+    setData({ ...data, productAliases, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
     setPeriod(orderDate.slice(0, 7));
     setClientOpen(false);
     setSection("orders");
@@ -248,7 +250,7 @@ function OrganizerPanel({
       <Dialog open={clientOpen} onOpenChange={setClientOpen}>
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader><DialogTitle>Adicionar cliente</DialogTitle><DialogDescription>Digite o nome ou cole o formulário recebido pelo WhatsApp.</DialogDescription></DialogHeader>
-          <WhatsappImport onSave={importClient} onSaveName={addClient} products={(data.rounds[0]?.products ?? []).filter((product) => !product.archived)} />
+          <WhatsappImport onSave={importClient} onSaveName={addClient} products={(data.rounds[0]?.products ?? []).filter((product) => !product.archived)} aliases={data.productAliases ?? {}} />
         </DialogContent>
       </Dialog>
       {section === "products" ? (

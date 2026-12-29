@@ -2,7 +2,7 @@ import { findMatchingProduct } from "./product-match";
 import { formatPhone, onlyDigits } from "./cpf";
 import { newClient, uid, type Product } from "./store";
 
-export type ImportedOrderItem = { name: string; quantity: number | null; source: string; productId?: string | undefined };
+export type ImportedOrderItem = { name: string; quantity: number | null; source: string; productId?: string | undefined; learnAlias?: boolean | undefined };
 export type WhatsappDraft = {
   name: string; phone: string; email: string; paymentMethod: string; cpf: string; cep: string; street: string; number: string;
   complement: string; neighborhood: string; city: string; state: string;
@@ -98,13 +98,9 @@ export function buildWhatsappOrder(draft: WhatsappDraft, existing: Product[]) {
   const products = [...existing];
   const items = draft.items.map((item) => {
     if (!item.name.trim() || !Number.isSafeInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 10000) throw new Error("Confira os produtos e as quantidades.");
-    let product = item.productId ? products.find((candidate) => candidate.id === item.productId) : findMatchingProduct(item.name, products);
+    const product = item.productId ? products.find((candidate) => candidate.id === item.productId && !candidate.archived) : findMatchingProduct(item.name, products);
     if (item.productId && !product) throw new Error("O produto selecionado não está mais disponível. Confira o pedido.");
-    if (!product && existing.some((candidate) => !candidate.archived)) throw new Error("Selecione o produto correspondente na tabela.");
-    if (!product) {
-      product = { id: uid(), name: item.name.trim(), price: null };
-      products.push(product);
-    }
+    if (!product) throw new Error("Selecione o produto correspondente na tabela.");
     return { id: uid(), productId: product.id, qty: item.quantity, delivered: false };
   });
   if (!draft.name.trim() || !items.length) throw new Error("Informe o nome e pelo menos um produto.");
