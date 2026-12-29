@@ -58,3 +58,37 @@ describe("cadastro por mensagem", () => {
   });
 
 });
+
+it("confere o formulário com abreviações e destaca dosagens incertas", () => {
+  const products = [
+    { id: "w", name: "WOLVERINE (BPC157 + TB500) 20mg", price: 150.16 },
+    { id: "ss", name: "SS-31", price: 259.99 },
+    { id: "m", name: "MOTS-C 40mg", price: 218.05 },
+    { id: "n", name: "NAD+ 1000mg", price: 110.84 },
+    { id: "r", name: "RETATRUTIDA 60mg", price: 191.9 },
+    { id: "rita", name: "RITA 60mg (Retatrutida Marca China de Verdade)", price: 215 },
+    { id: "t", name: "TIRZEPATIDA 60mg", price: 174.6 },
+    { id: "tereza", name: "TEREZA 60mg (Tirzepatida Marca China de Verdade)", price: 195 },
+    { id: "c", name: "CAGRILINTIDE 10mg", price: 199.85 },
+    { id: "k", name: "KPV 10mg", price: 137.09 },
+    { id: "s", name: "Selank + Semax 20mg", price: 139.6 },
+    { id: "can", name: "Caneta Synedica (Retatrutida 40mg)", price: 300 },
+  ];
+  render(<WhatsappImport onSave={vi.fn()} onSaveName={vi.fn()} products={products} />);
+  fireEvent.change(screen.getByLabelText(/novo cliente/i), { target: { value: [
+    "*FORMULÁRIO DE ENTREGA", "NOME: Pessoa Exemplo", "PEDIDO:", "3 tb + bpc 20mg",
+    "1 ss31 50mg", "1 motsc 40mg", "1 nad1000", "11 reta 60mg", "7 tirze 60mg",
+    "1 cagri 10mg", "1 kpv 10mg", "1 semax + selank 10mg", "1 caneta SYNEDICA",
+    "Forma de pagamento :", "Pix",
+  ].join("\n") } });
+  fireEvent.click(screen.getByRole("button", { name: /^adicionar cliente$/i }));
+  const selects = screen.getAllByLabelText("Produto da tabela");
+  expect(selects.map((element) => (element as HTMLSelectElement).value)).toEqual(["w", "", "m", "", "r", "t", "c", "k", "", ""]);
+  expect(screen.getAllByText(/Não identificado automaticamente/)).toHaveLength(4);
+  expect(screen.getByRole("button", { name: "SS-31" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "NAD+ 1000mg" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Selank + Semax 20mg" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Caneta Synedica (Retatrutida 40mg)" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Forma de pagamento")).toHaveValue("Pix");
+  expect(screen.getByRole("button", { name: /cadastrar cliente e pedido/i })).toBeDisabled();
+});

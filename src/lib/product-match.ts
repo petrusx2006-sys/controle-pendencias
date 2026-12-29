@@ -12,7 +12,9 @@ const aliases: [RegExp, RegExp][] = [
   [/^ghk\s*cu$/, /^ghk cu\b/], [/^ahk\s*cu$/, /^ahk cu\b/],
   [/^(?:sluup|slupp)(?:\s*332)?$/, /^slupp 332\b/],
   [/^cjc(?:\s*1295)?\s*ipamorelin$/, /^cjc 1295 ipamorelin\b/],
-  [/^wolverine$/, /^wolverine\b/], [/^kisspeptin(?:\s*10)?$/, /^kisspeptin 10\b/],
+  [/^(?:wolverine|tb(?:\s*500)?\s*bpc(?:\s*157)?|bpc(?:\s*157)?\s*tb(?:\s*500)?)$/, /^wolverine\b/],
+  [/^(?:mots\s*c|motsc)$/, /^mots c\b/],
+  [/^caneta\s+synedica$/, /^caneta synedica\b/], [/^kisspeptin(?:\s*10)?$/, /^kisspeptin 10\b/],
   [/^5\s*(?:amino|amini)\s*1mq$/, /^5 amini 1mq\b/],
   [/^lemon\s*bot(?:t)?le$/, /^lemon bottle\b/],
   [/^(?:bpc|bcp)\s*157$/, /^bpc 157\b/], [/^tb\s*500$/, /^tb 500\b/],
@@ -37,6 +39,18 @@ export function findProductCandidates(name: string, products: Product[]): Produc
     const targetKey = target.replace(/\b\d+\s*(?:mg|ui|ml)\b/g, " ").replace(/\s+/g, " ").trim();
     return key === targetKey;
   });
+}
+
+/** Sugestões com dados incompletos ou divergentes exigem escolha e conferência. */
+export function findProductReviewCandidates(name: string, products: Product[]): Product[] {
+  const strict = findProductCandidates(name, products);
+  if (strict.length) return strict;
+  const source = norm(name).replace(/\b\d+\s*(?:mg|ui|ml)\b/g, " ").replace(/\s+/g, " ").trim();
+  const nad = source.match(/^nad\s*(100|500|1000)$/);
+  const pattern = /^ss\s*31$/.test(source) ? /^ss 31$/
+    : /^(?:semax selank|selank semax)$/.test(source) ? /^selank semax\b/
+    : nad ? new RegExp(`^nad ${nad[1]}mg$`) : undefined;
+  return pattern ? products.filter((p) => !p.archived && pattern.test(norm(p.name))) : [];
 }
 
 /** Só seleciona automaticamente quando a identificação e a dosagem são inequívocas. */

@@ -35,19 +35,30 @@ export function normalizeImportedPhone(value: string): string {
 export function parseWhatsappMessage(message: string): WhatsappDraft {
   const draft: WhatsappDraft = { name: "", phone: "", email: "", paymentMethod: "", cpf: "", cep: "", street: "", number: "", complement: "", neighborhood: "", city: "", state: "", items: [], unrecognized: [] };
   let inItems = false;
+  let awaitingPayment = false;
   for (const raw of message.split(/\r?\n/)) {
     const line = raw.trim().replace(/^[*•\-\s]+/, "").replace(/\*+$/g, "").trim();
     if (!line) continue;
     const heading = normalize(line);
+    if (awaitingPayment && !line.includes(":")) {
+      if (/^(?:pix|cart[aã]o(?: de (?:cr[eé]dito|d[eé]bito))?|dinheiro|transfer[eê]ncia|boleto)$/i.test(line)) {
+        draft.paymentMethod = line;
+        awaitingPayment = false;
+        continue;
+      }
+      awaitingPayment = false;
+    }
     if (/^(?:formulario de entrega|meus dados|dados do cliente|endereco de entrega|realizei um pedido pelo site e quero fazer o pagamento)$/.test(heading) || /^pedido [a-z]*\d+$/.test(heading)) { inItems = false; continue; }
     if (["itens", "pedido", "pedidos", "produtos"].includes(heading)) { inItems = true; continue; }
     if (inItems && /^produto\s+quantidade$/i.test(normalize(line))) continue;
     const labeled = line.match(/^([^:]{1,50}):\s*(.*)$/);
     if (labeled) {
+      awaitingPayment = false;
       const label = normalize(labeled[1] ?? "");
       const value = (labeled[2] ?? "").trim().replace(/^\*+|\*+$/g, "").trim();
       const key = fieldNames[label];
       if (key) {
+        if (key === "paymentMethod" && !value) awaitingPayment = true;
         if (value) {
           const city = key === "city" ? value.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/) : null;
           if (city && states.has(city[2]!.toUpperCase())) {

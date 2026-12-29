@@ -1,4 +1,4 @@
-import { findMatchingProduct, findProductCandidates, type ProductAliases } from "@/lib/product-match";
+import { findMatchingProduct, findProductReviewCandidates, type ProductAliases } from "@/lib/product-match";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +53,7 @@ export function WhatsappImport({ onSave, onSaveName, products = [], aliases = {}
           <div className="space-y-2">
             <h3 className="font-medium">Produtos e quantidades</h3>
             {draft.items.map((item, index) => <div key={index} className="flex flex-wrap items-end gap-2">
-              <label className="min-w-48 flex-1 text-sm">Produto<Input value={item.name} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, name: event.target.value, productId: findMatchingProduct(event.target.value, products, aliases)?.id, learnAlias: false } : row) })} /></label>
+              <label className="min-w-48 flex-1 text-sm">Como veio na mensagem<Input value={item.name} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, name: event.target.value, productId: findMatchingProduct(event.target.value, products, aliases)?.id, learnAlias: false } : row) })} /></label>
               <label className="w-28 text-sm">Quantidade<Input type="number" min={1} max={10000} step={1} value={item.quantity ?? ""} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, quantity: event.target.value === "" ? null : Number(event.target.value) } : row) })} /></label>
               {products.length > 0 && <label className="min-w-48 flex-1 text-sm">Produto da tabela
                 <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={item.productId ?? ""} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, productId: event.target.value || undefined, learnAlias: Boolean(event.target.value) } : row) })}>
@@ -61,8 +61,10 @@ export function WhatsappImport({ onSave, onSaveName, products = [], aliases = {}
                   {products.map((product) => <option key={product.id} value={product.id}>{product.name} — {product.price == null ? "sem preço" : brl(product.price)}</option>)}
                 </select>
               </label>}
+              {item.productId && <p className="w-full text-xs text-muted-foreground">Produto vinculado: {products.find((product) => product.id === item.productId)?.name}</p>}
+              {!item.productId && <p className="w-full text-xs text-destructive">Não identificado automaticamente. Escolha um produto e confira a dosagem.</p>}
               {/\b(?:box|caixa)\s+com\s+10\b/i.test(item.name) && <p className="w-full text-xs text-destructive">A quantidade recebida pode ser de caixas. Confira e informe a quantidade de unidades.</p>}
-              {!item.productId && findProductCandidates(item.name, products).length > 0 && <div className="w-full text-xs">Sugestões para conferir: {findProductCandidates(item.name, products).map((product) => <button key={product.id} type="button" className="mr-2 underline" onClick={() => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, productId: product.id, learnAlias: true } : row) })}>{product.name}</button>)}</div>}
+              {!item.productId && findProductReviewCandidates(item.name, products).length > 0 && <div className="w-full text-xs">Sugestões para conferir (verifique a dosagem): {findProductReviewCandidates(item.name, products).map((product) => <button key={product.id} type="button" className="mr-2 underline" onClick={() => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, productId: product.id, learnAlias: true } : row) })}>{product.name}</button>)}</div>}
               <Button type="button" variant="outline" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== index) })}>Remover</Button>
             </div>)}
             <Button type="button" variant="outline" size="sm" onClick={() => setDraft({ ...draft, items: [...draft.items, { name: "", quantity: null, source: "" }] })}>Adicionar produto</Button>
