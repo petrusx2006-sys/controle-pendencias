@@ -44,12 +44,13 @@ describe("importação de mensagem", () => {
   });
 
   it("lê quantidades seguidas de hífen e preserva hífens no nome do produto", () => {
-    const draft = parseWhatsappMessage("NOME: Pessoa Exemplo\nPEDIDO:\n4-PRODUTO A 20MG\n2-PRODUTO-B\n2-PRODUTO+C 10MG\n7-PRODUTO D 60MG\n2  Produto E 20mg\n2 Produto F\n5-Amino-1MQ 50mg\n2-5-Amino-1MQ 50mg");
+    const draft = parseWhatsappMessage("NOME: Pessoa Exemplo\nPEDIDO:\n4-PRODUTO A 20MG\n2-PRODUTO-B\n2-PRODUTO+C 10MG\n7-PRODUTO D 60MG\n2  Produto E 20mg\n2 Produto F\n5-Amino-1MQ 50mg\n2-5-Amino-1MQ 50mg\n5-Amini-1MQ 50mg");
     expect(draft.items.map(({ name, quantity }) => ({ name, quantity }))).toEqual([
       { name: "PRODUTO A 20MG", quantity: 4 }, { name: "PRODUTO-B", quantity: 2 },
       { name: "PRODUTO+C 10MG", quantity: 2 }, { name: "PRODUTO D 60MG", quantity: 7 },
       { name: "Produto E 20mg", quantity: 2 }, { name: "Produto F", quantity: 2 },
       { name: "5-Amino-1MQ 50mg", quantity: null }, { name: "5-Amino-1MQ 50mg", quantity: 2 },
+      { name: "5-Amini-1MQ 50mg", quantity: null },
     ]);
   });
 
