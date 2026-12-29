@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   getOrganizerContacts,
   getOrganizerState,
+  deleteOrganizerClientData,
   saveOrganizerContacts,
   saveOrganizerState,
 } from "./organizer.functions";
@@ -27,15 +28,18 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
   const persistState = useServerFn(saveOrganizerState);
   const fetchContacts = useServerFn(getOrganizerContacts);
   const persistContacts = useServerFn(saveOrganizerContacts);
+  const cleanupClient = useServerFn(deleteOrganizerClientData);
   const fetchStateRef = useRef(fetchState);
   const persistStateRef = useRef(persistState);
   const fetchContactsRef = useRef(fetchContacts);
   const persistContactsRef = useRef(persistContacts);
+  const cleanupClientRef = useRef(cleanupClient);
   const onUnauthorizedRef = useRef(options?.onUnauthorized);
   fetchStateRef.current = fetchState;
   persistStateRef.current = persistState;
   fetchContactsRef.current = fetchContacts;
   persistContactsRef.current = persistContacts;
+  cleanupClientRef.current = cleanupClient;
   onUnauthorizedRef.current = options?.onUnauthorized;
 
   const [data, setDataState] = useState<Data | null>(null);
@@ -46,10 +50,14 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);
   const saving = useRef(false);
+  const pendingDeletions = useRef(new Set<string>());
 
   const flush = useCallback(async () => {
     const d = latest.current;
     if (!d || saving.current) return;
+    const deletions = [...pendingDeletions.current].filter((id) =>
+      !d.rounds.some((round) => round.clients.some((client) => client.id === id)),
+    );
     saving.current = true;
     dirty.current = false;
     let failed = false;
@@ -65,6 +73,11 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
       if (changed.length) {
         await persistContactsRef.current({ data: { contacts: changed } });
         for (const c of changed) savedContacts.current[c.client_id] = contactKey(c);
+      }
+      for (const clientId of deletions) {
+        await cleanupClientRef.current({ data: { clientId } });
+        pendingDeletions.current.delete(clientId);
+        delete savedContacts.current[clientId];
       }
       setStatus(dirty.current ? "saving" : "saved");
     } catch (e) {
@@ -96,6 +109,18 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
     setStatus("saving");
     schedule();
   }, [schedule]);
+
+  const deleteClient = useCallback((roundId: string, clientId: string) => {
+    const current = latest.current;
+    if (!current) return;
+    const next = { ...current, rounds: current.rounds.map((round) => round.id === roundId
+      ? { ...round, clients: round.clients.filter((client) => client.id !== clientId) }
+      : round) };
+    if (!next.rounds.some((round) => round.clients.some((client) => client.id === clientId))) {
+      pendingDeletions.current.add(clientId);
+    }
+    setData(next);
+  }, [setData]);
 
   const refreshContacts = useCallback(async () => {
     if (!latest.current || dirty.current || saving.current) return;
@@ -163,6 +188,6 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
     return () => { clearInterval(id); window.removeEventListener("focus", onFocus); window.removeEventListener("beforeunload", onUnload); };
   }, [refreshContacts]);
 
-  return { data, setData, status, retry: flush };
+  return { data, setData, deleteClient, status, retry: flush };
 }
 
