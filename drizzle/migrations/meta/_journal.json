@@ -8,6 +8,13 @@
       "when": 1798512535795,
       "tag": "0000_remove_rateio_sync_function",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798581979333,
+      "tag": "0001_restrict_client_links_and_add_access_counters",
+      "breakpoints": true
     }
   ]
 }

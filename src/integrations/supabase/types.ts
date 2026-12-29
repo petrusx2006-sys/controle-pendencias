@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_attempt_counters: {
+        Row: {
+          attempts: number
+          expires_at: string
+          key: string
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts: number
+          expires_at: string
+          key: string
+          window_started_at: string
+        }
+        Update: {
+          attempts?: number
+          expires_at?: string
+          key?: string
+          window_started_at?: string
+        }
+        Relationships: []
+      }
       app_state: {
         Row: {
           data: NonNullable<Json>
@@ -189,6 +211,10 @@ export type Database = {
         }[]
       }
       client_link_token: { Args: { _client_id: string }; Returns: string }
+      consume_access_limit: {
+        Args: { _key: string; _max: number; _seconds: number }
+        Returns: boolean
+      }
       extras_by_token: { Args: { _token: string }; Returns: Json }
       has_role: {
         Args: {
