@@ -1,3 +1,4 @@
+import { findMatchingProduct } from "./product-match";
 import { formatPhone, onlyDigits } from "./cpf";
 import { newClient, uid, type Product } from "./store";
 
@@ -97,8 +98,9 @@ export function buildWhatsappOrder(draft: WhatsappDraft, existing: Product[]) {
   const products = [...existing];
   const items = draft.items.map((item) => {
     if (!item.name.trim() || !Number.isSafeInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 10000) throw new Error("Confira os produtos e as quantidades.");
-    let product = item.productId ? products.find((candidate) => candidate.id === item.productId) : products.find((candidate) => normalize(candidate.name) === normalize(item.name));
+    let product = item.productId ? products.find((candidate) => candidate.id === item.productId) : findMatchingProduct(item.name, products);
     if (item.productId && !product) throw new Error("O produto selecionado não está mais disponível. Confira o pedido.");
+    if (!product && existing.some((candidate) => !candidate.archived)) throw new Error("Selecione o produto correspondente na tabela.");
     if (!product) {
       product = { id: uid(), name: item.name.trim(), price: null };
       products.push(product);

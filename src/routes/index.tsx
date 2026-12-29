@@ -248,7 +248,7 @@ function OrganizerPanel({
       <Dialog open={clientOpen} onOpenChange={setClientOpen}>
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader><DialogTitle>Adicionar cliente</DialogTitle><DialogDescription>Digite o nome ou cole o formulário recebido pelo WhatsApp.</DialogDescription></DialogHeader>
-          <WhatsappImport onSave={importClient} onSaveName={addClient} products={data.rounds[0]?.products ?? []} />
+          <WhatsappImport onSave={importClient} onSaveName={addClient} products={(data.rounds[0]?.products ?? []).filter((product) => !product.archived)} />
         </DialogContent>
       </Dialog>
       {section === "products" ? (
@@ -280,6 +280,7 @@ function OrganizerPanel({
 function Products({ products, setProducts }: { products: Product[]; setProducts: (ps: Product[]) => void }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
+  const [boxPrice, setBoxPrice] = useState("");
   const update = (id: string, patch: Partial<Product>) =>
     setProducts(products.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   return (
@@ -289,23 +290,25 @@ function Products({ products, setProducts }: { products: Product[]; setProducts:
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          setProducts([...products, { id: uid(), name: name.trim(), price: toNum(price) }]);
-          setName(""); setPrice("");
+          setProducts([...products, { id: uid(), name: name.trim(), price: toNum(price), boxPrice: toNum(boxPrice) }]);
+          setName(""); setPrice(""); setBoxPrice("");
         }}
       >
         <input className={`${input} flex-1`} placeholder="Nome do produto (ex: BPC-157 10mg)" value={name} onChange={(e) => setName(e.target.value)} />
-        <input className={`${input} w-36`} placeholder="Preço (R$)" value={price} onChange={(e) => setPrice(e.target.value)} />
+        <input className={`${input} w-36`} placeholder="Box (10 un.) R$" value={boxPrice} onChange={(e) => setBoxPrice(e.target.value)} />
+        <input className={`${input} w-36`} placeholder="Unitário (R$)" value={price} onChange={(e) => setPrice(e.target.value)} />
         <button className={btn}>Adicionar produto</button>
       </form>
       <div className="overflow-hidden rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted text-left text-muted-foreground">
-            <tr><th className="px-3 py-2">Produto</th><th className="px-3 py-2 w-48">Preço unitário (R$)</th><th className="w-10" /></tr>
+            <tr><th className="px-3 py-2">Produto</th><th className="px-3 py-2 w-48">Box (10 un.) (R$)</th><th className="px-3 py-2 w-48">Preço unitário (R$)</th><th className="w-10" /></tr>
           </thead>
           <tbody>
-            {products.map((p) => (
+            {products.filter((p) => !p.archived).map((p) => (
               <tr key={p.id} className="border-t border-border">
                 <td className="px-3 py-1.5"><input className={`${input} w-full border-transparent`} value={p.name} onChange={(e) => update(p.id, { name: e.target.value })} /></td>
+                <td className="px-3 py-1.5"><input className={`${input} w-full`} placeholder="—" defaultValue={p.boxPrice ?? ""} onBlur={(e) => update(p.id, { boxPrice: toNum(e.target.value) })} /></td>
                 <td className="px-3 py-1.5">
                   <input className={`${input} w-full ${p.price == null ? "border-destructive" : ""}`} placeholder="a definir" defaultValue={p.price ?? ""} onBlur={(e) => update(p.id, { price: toNum(e.target.value) })} />
                 </td>
@@ -424,7 +427,7 @@ function RoundView({
 
 function ClientCard({ client: c, products, onChange, onDelete, selected, onSelect }: { client: Client; products: Product[]; onChange: (c: Client) => void; onDelete: () => void; selected: boolean; onSelect: (checked: boolean) => void }) {
   const t = clientTotals(c, products);
-  const [pid, setPid] = useState(products[0]?.id ?? "");
+  const [pid, setPid] = useState(products.find((product) => !product.archived)?.id ?? "");
   const [qty, setQty] = useState("1");
   const [showAddr, setShowAddr] = useState(true);
   const [open, setOpen] = useState(false);
@@ -631,7 +634,7 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
             return (
               <tr key={i.id} className={`border-t border-border transition-colors ${i.delivered ? "bg-delivered text-delivered-foreground" : ""}`}>
                 <td className="py-1.5"><input type="checkbox" className="h-4 w-4 accent-primary" checked={i.delivered} onChange={(e) => setItem({ delivered: e.target.checked })} /></td>
-                <td className={i.delivered ? "line-through" : ""}>{p?.name ?? "Produto removido"}</td>
+                <td className={i.delivered ? "line-through" : ""}>{p?.name ?? "Produto removido"}{p?.archived && <span className="text-destructive"> — conferir produto</span>}</td>
                 <td><input key={i.qty} type="number" min={1} className={`${input} w-14`} defaultValue={i.qty} onFocus={(e) => e.target.select()} onBlur={(e) => { const n = Math.max(1, Math.floor(Number(e.target.value)) || 1); if (n !== i.qty) setItem({ qty: n }); else e.target.value = String(n); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></td>
                 <td className="text-right">{p?.price == null ? <span className="text-destructive">a definir</span> : brl(p.price)}</td>
                 <td className="text-right">{p?.price == null ? "—" : brl(p.price * i.qty)}</td>
@@ -644,7 +647,7 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
 
       <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <select className={`${input} flex-1 min-w-40`} value={pid} onChange={(e) => setPid(e.target.value)}>
-          {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {products.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <input type="number" min={1} className={`${input} w-16`} value={qty} onChange={(e) => setQty(e.target.value)} />
         <button className={btnGhost} onClick={() => pid && onChange({ ...c, items: [...c.items, { id: uid(), productId: pid, qty: Math.max(1, Number(qty) || 1), delivered: false }] })}>+ Adicionar item</button>

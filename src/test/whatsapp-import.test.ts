@@ -22,14 +22,13 @@ describe("importação de mensagem", () => {
     expect(draft.unrecognized).toEqual([]);
   });
 
-  it("reutiliza produtos existentes, preserva preço e cria novos sem preço", () => {
-    const draft = parseWhatsappMessage("NOME: Pessoa Fictícia\nCelular: 55 - 11999999999\nE-mail: pessoa@exemplo.test\nPEDIDO:\nProduto A   2\nProduto B   3\nForma de pagamento: PIX");
-    const result = buildWhatsappOrder(draft, [{ id: "p1", name: "produto a", price: 42 }]);
-    expect(result.products).toHaveLength(2);
-    expect(result.products[0]).toMatchObject({ id: "p1", price: 42 });
-    expect(result.products[1]).toMatchObject({ name: "Produto B", price: null });
-    expect(result.client).toMatchObject({ telefone: "(11) 99999-9999", email: "pessoa@exemplo.test", paymentMethod: "PIX" });
-    expect(result.client.items.map((item) => item.qty)).toEqual([2, 3]);
+  it("reutiliza produtos cadastrados e pede seleção para nomes desconhecidos", () => {
+    const draft = parseWhatsappMessage("NOME: Pessoa Fictícia\nCelular: 55 - 11999999999\nPEDIDO:\nProduto A   2\nProduto B   3");
+    const products = [{ id: "p1", name: "produto a", price: 42 }];
+    expect(() => buildWhatsappOrder(draft, products)).toThrow("Selecione o produto");
+    const result = buildWhatsappOrder({ ...draft, items: draft.items.slice(0, 1) }, products);
+    expect(result.products).toEqual(products);
+    expect(result.client.telefone).toBe("(11) 99999-9999");
   });
 
   it("reconhece quantidade antes do produto e número de celular com +55", () => {

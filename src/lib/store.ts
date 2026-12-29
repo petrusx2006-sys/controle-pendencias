@@ -1,4 +1,4 @@
-export type Product = { id: string; name: string; price: number | null; extra?: boolean };
+export type Product = { id: string; name: string; price: number | null; boxPrice?: number | null; archived?: boolean; extra?: boolean };
 export type Item = { id: string; productId: string; qty: number; type?: "L" | "M"; delivered: boolean; extra?: boolean };
 export type ShippingOption = { id: string; name: string; price: number | null };
 export type Client = {
