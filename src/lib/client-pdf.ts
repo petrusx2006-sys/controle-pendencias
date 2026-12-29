@@ -74,8 +74,12 @@ export function layoutClientCards(doc: jsPDF, clients: PdfClient[]): PlacedCard[
 }
 
 export function createClientPdf(clients: Client[], products: Product[]): Blob {
+  return createClientPdfFromData(clientPdfData(clients, products));
+}
+
+export function createClientPdfFromData(clients: PdfClient[]): Blob {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const placed = layoutClientCards(doc, clientPdfData(clients, products));
+  const placed = layoutClientCards(doc, clients);
   let current = 0;
   for (const card of placed) {
     if (card.page > current) { doc.addPage(); current = card.page; }
@@ -154,3 +158,4 @@ export async function downloadClientPdf(blob: Blob) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
+

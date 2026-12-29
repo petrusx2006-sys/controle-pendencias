@@ -24,7 +24,7 @@ export function orderDateOf(order: { orderDate?: string; createdAt?: string }): 
   return order.createdAt ? orderCalendarDate(order.createdAt) : null;
 }
 
-export function groupOrdersByDate<T extends { orderDate?: string; createdAt?: string }>(orders: T[]): Map<string, T[]> {
+export function groupOrdersByDate<T extends { orderDate?: string; createdAt?: string }>(orders: T[], order: "asc" | "desc" = "desc"): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const order of orders) {
     const date = orderDateOf(order);
@@ -36,7 +36,7 @@ export function groupOrdersByDate<T extends { orderDate?: string; createdAt?: st
   return new Map([...groups.entries()].sort(([a], [b]) => {
     if (a === "sem-data") return 1;
     if (b === "sem-data") return -1;
-    return b.localeCompare(a);
+    return order === "asc" ? a.localeCompare(b) : b.localeCompare(a);
   }));
 }
 

@@ -13,6 +13,18 @@ describe("datas de pedidos", () => {
     expect([...groupOrdersByDate(orders).keys()]).toEqual(["2027-02-01", "2027-01-31", "sem-data"]);
   });
 
+  it("ordena pendentes do pedido mais antigo para o mais recente, com sem data ao final", () => {
+    const orders = [
+      { name: "Novo", orderDate: "2026-12-20", createdAt: "2026-12-20T12:00:00Z" },
+      { name: "Sem data" },
+      { name: "Antigo", orderDate: "2026-09-25", createdAt: "2026-12-29T12:00:00Z" },
+      { name: "Intermediário", orderDate: "2026-10-01" },
+    ];
+    const grouped = groupOrdersByDate(orders, "asc");
+    expect([...grouped.keys()]).toEqual(["2026-09-25", "2026-10-01", "2026-12-20", "sem-data"]);
+    expect([...grouped.values()].flat().map((item) => item.name)).toEqual(["Antigo", "Intermediário", "Novo", "Sem data"]);
+  });
+
   it("usa a data do pedido escolhida, sem substituir a data de cadastro", () => {
     const order = { createdAt: "2027-02-01T15:00:00Z", orderDate: "2026-12-15" };
     expect(orderDateOf(order)).toBe("2026-12-15");

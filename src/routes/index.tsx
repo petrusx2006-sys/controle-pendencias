@@ -19,7 +19,7 @@ import {
   logoutOrganizer,
 } from "@/lib/organizer.functions";
 import { fetchCep } from "@/lib/cep";
-import { createClientPdf, downloadClientPdf } from "@/lib/client-pdf";
+import { clientPdfData, createClientPdfFromData, downloadClientPdf } from "@/lib/client-pdf";
 import { useCloudData } from "@/lib/cloud-store";
 import { matchesClientSearch } from "@/lib/client-search";
 import { groupOrdersByDate, orderDateOf, orderDateTimestamp, orderDeadline } from "@/lib/order-date";
@@ -272,7 +272,7 @@ function OrganizerPanel({
         {hasUndated && <Button type="button" size="sm" variant={period === "sem-data" ? "default" : "outline"} onClick={() => setPeriod("sem-data")}>Sem data</Button>}
       </nav>
       {!data.rounds.length && <p className="text-sm text-muted-foreground">Nenhum pedido cadastrado.</p>}
-      {data.rounds.map((round) => <RoundView key={round.id} data={data} setData={setData} deleteClient={deleteClient} roundId={round.id} period={period} />)}
+      {data.rounds.length > 0 && <RoundView data={data} setData={setData} deleteClient={deleteClient} period={period} />}
       </>}
       </main>
     </div>
@@ -326,39 +326,38 @@ function Products({ products, setProducts }: { products: Product[]; setProducts:
   );
 }
 
-function RoundView({
+export function RoundView({
   data,
   setData,
   deleteClient,
-  roundId,
   period,
 }: {
   data: Data;
   setData: (d: Data) => void;
   deleteClient: (roundId: string, clientId: string) => void;
-  roundId: string;
   period: string;
 }) {
-  const round = data.rounds.find((r) => r.id === roundId);
   const [q, setQ] = useState("");
   const [orderFilter, setOrderFilter] = useState("");
   const [showSummary, setShowSummary] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
   const [pdfError, setPdfError] = useState("");
-  if (!round) return null;
-  const selectedClients = round.clients.filter((c) => selected.includes(c.id));
-  const setRound = (patch: Partial<typeof round>) =>
-    setData({ ...data, rounds: data.rounds.map((r) => (r.id === roundId ? { ...r, ...patch } : r)) });
-  const setClients = (fn: (c: Client[]) => Client[]) => setRound({ clients: fn(round.clients) });
-  const updateClient = (c: Client) => setClients((cs) => cs.map((x) => {
-    if (x.id !== c.id) return x;
-    const delivered = c.items.length > 0 && c.items.every((item) => item.delivered);
-    return { ...c, deliveredAt: delivered ? (x.deliveredAt ?? new Date().toISOString()) : undefined };
-  }));
+  const entries = data.rounds.flatMap((round) => round.clients.map((client) => ({
+    client, round, selectionKey: JSON.stringify([round.id, client.id]),
+  })));
+  const selectedEntries = entries.filter(({ selectionKey }) => selected.includes(selectionKey));
+  const updateClient = (roundId: string, client: Client) => {
+    setData({ ...data, rounds: data.rounds.map((round) => round.id !== roundId ? round : {
+      ...round, clients: round.clients.map((previous) => {
+        if (previous.id !== client.id) return previous;
+        const delivered = client.items.length > 0 && client.items.every((item) => item.delivered);
+        return { ...client, deliveredAt: delivered ? (previous.deliveredAt ?? new Date().toISOString()) : undefined };
+      }),
+    }) });
+  };
 
-  const totals = round.clients.map((c) => clientTotals(c, round.products));
-  const grand = totals.reduce((s, t) => s + t.total, 0);
-  const clients = round.clients.filter((c) => {
+  const grand = entries.reduce((sum, { client, round }) => sum + clientTotals(client, round.products).total, 0);
+  const clients = entries.filter(({ client: c, round }) => {
     const date = orderDateOf(c);
     const delivered = c.items.length > 0 && c.items.every((item) => item.delivered);
     const inPeriod = period === "pendentes" ? (!c.cancelled && !delivered) : period === "entregues" ? (!c.cancelled && delivered) : period === "cancelados" ? Boolean(c.cancelled) : period === "sem-data" ? !date : date?.startsWith(period);
@@ -368,8 +367,8 @@ function RoundView({
     const query = q.trim().toLocaleLowerCase("pt-BR");
     const matchesProduct = Boolean(query) && c.items.some((item) => round.products.some((product) => product.id === item.productId && product.name.toLocaleLowerCase("pt-BR").includes(query)));
     return inPeriod && matchesStatus && (matchesClientSearch(c, q) || matchesProduct);
-  }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
-  const groups = groupOrdersByDate(clients);
+  }).sort((a, b) => a.client.name.localeCompare(b.client.name, "pt-BR", { sensitivity: "base" }));
+  const groups = groupOrdersByDate(clients.map((entry) => ({ ...entry.client, entry })), period === "pendentes" ? "asc" : "desc");
 
   return (
     <section>
@@ -378,12 +377,12 @@ function RoundView({
         aria-expanded={showSummary}
         onClick={() => setShowSummary((v) => !v)}
       >
-        {showSummary ? "▾ Ocultar resumo" : `▸ Mostrar resumo (${round.clients.length} clientes · ${brl(grand)})`}
+        {showSummary ? "▾ Ocultar resumo" : `▸ Mostrar resumo (${entries.length} clientes · ${brl(grand)})`}
       </button>
       {showSummary && (
       <>
       <div className="mb-4 flex flex-wrap gap-6 rounded-lg bg-muted px-4 py-3 text-sm">
-        <span>{round.clients.length} clientes</span>
+        <span>{entries.length} clientes</span>
         <span>Total geral: <strong>{brl(grand)}</strong></span>
       </div>
 
@@ -398,27 +397,27 @@ function RoundView({
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-3 border-y border-border py-3">
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-primary" checked={clients.length > 0 && clients.every((c) => selected.includes(c.id))}
-            onChange={(e) => setSelected(e.target.checked ? [...new Set([...selected, ...clients.map((c) => c.id)])] : selected.filter((id) => !clients.some((c) => c.id === id)))} />
+          <input type="checkbox" className="h-4 w-4 accent-primary" checked={clients.length > 0 && clients.every(({ selectionKey }) => selected.includes(selectionKey))}
+            onChange={(e) => setSelected(e.target.checked ? [...new Set([...selected, ...clients.map(({ selectionKey }) => selectionKey)])] : selected.filter((id) => !clients.some(({ selectionKey }) => selectionKey === id)))} />
           Selecionar todos{q ? " da busca" : ""}
         </label>
-        <span className="text-sm text-muted-foreground">{selectedClients.length} selecionado(s)</span>
-        <Button size="sm" disabled={!selectedClients.length} onClick={() => {
+        <span className="text-sm text-muted-foreground">{selectedEntries.length} selecionado(s)</span>
+        <Button size="sm" disabled={!selectedEntries.length} onClick={() => {
           setPdfError("");
-          try { void downloadClientPdf(createClientPdf(selectedClients, round.products)).catch(() => setPdfError("Não foi possível baixar o PDF. Tente novamente.")); }
+          try { void downloadClientPdf(createClientPdfFromData(selectedEntries.flatMap(({ client, round }) => clientPdfData([client], round.products)))).catch(() => setPdfError("Não foi possível baixar o PDF. Tente novamente.")); }
           catch { setPdfError("Não foi possível gerar o PDF. Tente novamente."); }
         }}><Download />Baixar PDF</Button>
-        {selectedClients.length > 0 && <Button variant="ghost" size="sm" onClick={() => setSelected([])}>Limpar seleção</Button>}
+        {selectedEntries.length > 0 && <Button variant="ghost" size="sm" onClick={() => setSelected([])}>Limpar seleção</Button>}
         {pdfError && <span role="alert" className="text-sm text-destructive">{pdfError}</span>}
       </div>
       <div className="space-y-4">
         {[...groups].map(([date, dayClients]) => (
           <section key={date} className="space-y-3">
             <h2 className="font-semibold">{date === "sem-data" ? "Data não registrada" : date.split("-").reverse().join("/")}</h2>
-            {dayClients.map((c) => (
-          <ClientCard key={c.id} client={c} products={round.products} onChange={updateClient}
-            selected={selected.includes(c.id)} onSelect={(checked) => setSelected(checked ? [...selected, c.id] : selected.filter((id) => id !== c.id))}
-            onDelete={() => { if (confirm(`Excluir a ficha de ${c.name} e seus pedidos? Os dados de contato e links também serão removidos. Esta ação não pode ser desfeita.`)) deleteClient(roundId, c.id); }} />
+            {dayClients.map(({ entry: { client, round, selectionKey } }) => (
+          <ClientCard key={selectionKey} client={client} products={round.products} onChange={(changed) => updateClient(round.id, changed)}
+            selected={selected.includes(selectionKey)} onSelect={(checked) => setSelected(checked ? [...selected, selectionKey] : selected.filter((id) => id !== selectionKey))}
+            onDelete={() => { if (confirm(`Excluir a ficha de ${client.name} e seus pedidos? Os dados de contato e links também serão removidos. Esta ação não pode ser desfeita.`)) deleteClient(round.id, client.id); }} />
             ))}
           </section>
         ))}

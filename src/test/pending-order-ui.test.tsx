@@ -1,0 +1,47 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { RoundView } from "@/routes/index";
+import { createClientPdfFromData } from "@/lib/client-pdf";
+import type { Client, Data } from "@/lib/store";
+
+vi.mock("@/lib/client-pdf", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/client-pdf")>(),
+  createClientPdfFromData: vi.fn(() => new Blob(["pdf"], { type: "application/pdf" })),
+  downloadClientPdf: vi.fn(async () => {}),
+}));
+
+const client = (id: string, name: string, orderDate: string, delivered = false): Client => ({
+  id, name, orderDate, createdAt: "2026-12-29T12:00:00Z",
+  items: [{ id: `item-${id}`, productId: "same-id", qty: 1, delivered }],
+});
+const data: Data = { rounds: [
+  { id: "first", name: "Primeiro", products: [{ id: "same-id", name: "Produto A", price: 10 }], clients: [client("new", "Novo", "2026-12-20"), client("delivered", "Entregue", "2025-01-01", true)] },
+  { id: "second", name: "Segundo", products: [{ id: "same-id", name: "Produto B", price: 20 }], clients: [client("old", "Antigo", "2026-09-25"), { ...client("cancel", "Cancelado", "2025-01-01"), cancelled: true }] },
+] };
+
+describe("lista de pendentes", () => {
+  it("exibe pedidos de todos os catálogos pela data do pedido e preserva as fichas de origem", () => {
+    const setData = vi.fn();
+    render(<RoundView data={data} setData={setData} deleteClient={vi.fn()} period="pendentes" />);
+    const dates = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(dates).toEqual(["25/09/2026", "20/12/2026"]);
+    expect(screen.queryByText("Entregue")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cancelado")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Antigo/ }));
+    fireEvent.change(screen.getByLabelText("Data do pedido"), { target: { value: "2026-09-26" } });
+    const updated = setData.mock.calls.at(-1)![0] as Data;
+    expect(updated.rounds[0]!.clients[0]!.orderDate).toBe("2026-12-20");
+    expect(updated.rounds[1]!.clients[0]!.orderDate).toBe("2026-09-26");
+  });
+
+  it("mantém os produtos de cada catálogo ao exportar fichas selecionadas", () => {
+    render(<RoundView data={data} setData={vi.fn()} deleteClient={vi.fn()} period="pendentes" />);
+    fireEvent.click(screen.getByLabelText("Selecionar Antigo para PDF"));
+    fireEvent.click(screen.getByLabelText("Selecionar Novo para PDF"));
+    fireEvent.click(screen.getByRole("button", { name: /Baixar PDF/ }));
+    expect(vi.mocked(createClientPdfFromData)).toHaveBeenCalledWith([
+      expect.objectContaining({ name: "Novo", products: [{ name: "Produto A", quantity: 1 }] }),
+      expect.objectContaining({ name: "Antigo", products: [{ name: "Produto B", quantity: 1 }] }),
+    ]);
+  });
+});
