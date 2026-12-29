@@ -13,9 +13,10 @@ import { saveProductCatalog } from "@/lib/product-catalog";
 import { buildWhatsappOrder, type WhatsappDraft } from "@/lib/whatsapp-import";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
+import { Settings } from "@/components/Settings";
 import {
   getOrganizerAccess,
+  getPersonalLink, revokePersonalLink,
   loginOrganizer,
   logoutOrganizer,
 } from "@/lib/organizer.functions";
@@ -35,7 +36,8 @@ export const Route = createFileRoute("/")({
   loader: () => getOrganizerAccess(),
   head: () => ({
     meta: [
-      { title: "Compras Coletivas — Pedidos e Entregas" },
+      { title: "Acesso do organizador" },
+      { name: "robots", content: "noindex, nofollow" },
       { name: "description", content: "Controle interno de produtos, pedidos por participante, taxas e entregas das compras coletivas." },
       { property: "og:title", content: "Compras Coletivas — Pedidos e Entregas" },
       { property: "og:description", content: "Controle interno de produtos, pedidos, taxas e entregas." },
@@ -68,7 +70,7 @@ function Index() {
     initialData: initialAccess,
     retry: false,
     staleTime: 30_000,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: "always",
   });
   const logout = useServerFn(logoutOrganizer);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -140,7 +142,7 @@ function OrganizerGate({
         await onAuthenticated();
         return;
       }
-      setError("Senha incorreta.");
+      setError(res.limited ? "Muitas tentativas de acesso. Aguarde 15 minutos." : "Senha incorreta.");
     } catch {
       setError("Não foi possível concluir o acesso. Tente novamente.");
     } finally {
@@ -168,7 +170,7 @@ function OrganizerGate({
               id="organizer-password"
               name="password"
               type="password"
-              autoComplete="current-password"
+              autoComplete="current-password" maxLength={128}
               placeholder="Digite a senha"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -199,7 +201,7 @@ function OrganizerPanel({
 }) {
   const { data, setData, deleteClient, status, retry } = useCloudData({ onUnauthorized });
   const [period, setPeriod] = useState("pendentes");
-  const [section, setSection] = useState<"orders" | "products" | "shop">("orders");
+  const [section, setSection] = useState<"orders" | "products" | "shop" | "settings">("orders");
   const [clientOpen, setClientOpen] = useState(false);
 
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
@@ -238,7 +240,7 @@ function OrganizerPanel({
 
   return (
     <div className="flex min-h-screen">
-      <OrganizerMenu onOrders={() => setSection("orders")} onAddClient={() => setClientOpen(true)} onProducts={() => setSection("products")} onShop={() => setSection("shop")} />
+      <OrganizerMenu onOrders={() => setSection("orders")} onAddClient={() => setClientOpen(true)} onProducts={() => setSection("products")} onShop={() => setSection("shop")} onSettings={() => setSection("settings")} />
       <main className="mx-auto min-w-0 w-full max-w-6xl px-4 pb-8">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-4 border-b border-border py-4">
         <div><h1 className="text-2xl font-semibold tracking-tight">Controle de pendências</h1><p className="text-sm text-muted-foreground">Pedidos organizados pela data do pedido</p></div>
@@ -259,7 +261,7 @@ function OrganizerPanel({
         <strong>{unread===1 ? "1 novo pedido pelo link" : unread+" novos pedidos pelo link"}</strong>
         <Button size="sm" variant="outline" onClick={()=>{setSection("orders");setPeriod("novos");}}>Ver novos pedidos</Button>
       </div>}
-      {section === "shop" ? <OrderSettings phone={data.orderPhone ?? ""} status={status} onSave={orderPhone=>setData({...data,orderPhone})}/> : section === "products" ? (
+      {section === "settings" ? <Settings /> : section === "shop" ? <OrderSettings phone={data.orderPhone ?? ""} status={status} onSave={orderPhone=>setData({...data,orderPhone})}/> : section === "products" ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Tabela de produtos</h2><p className="text-sm text-muted-foreground">Cadastre produtos e preços para usar nos pedidos.</p></div><Button type="button" variant="outline" onClick={() => setSection("orders")}>Voltar aos pedidos</Button></div>
           {(data.rounds.length ? data.rounds : [null]).map((round, index) => (
@@ -456,10 +458,24 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
       setCepMsg("");
     } catch { setCepMsg("Não foi possível buscar o CEP agora."); }
   };
+  const issueLink = useServerFn(getPersonalLink);
+  const revokeLink = useServerFn(revokePersonalLink);
+  const busyLink = linkMsg === "Gerando…" || linkMsg === "Revogando…";
+  const revoke = async () => {
+    if (!confirm("Revogar o link pessoal desta ficha? O link antigo deixará de funcionar. Você poderá copiar um novo depois.")) return;
+    setLinkMsg("Revogando…");
+    try {
+      await revokeLink({ data: { clientId: c.id } });
+      setLinkMsg("Link revogado");
+    } catch {
+      setLinkMsg("Erro ao revogar o link");
+    }
+    setTimeout(() => setLinkMsg(""), 3000);
+  };
   const copyLink = async () => {
     setLinkMsg("Gerando…");
-    const { data: token, error } = await supabase.rpc("client_link_token", { _client_id: c.id });
-    if (error || !token) {
+    const token = await issueLink({data:{clientId:c.id}}).catch(()=>null);
+    if (!token) {
       setLinkMsg("Aguarde salvar e tente de novo");
       return void setTimeout(() => setLinkMsg(""), 3000);
     }
@@ -476,8 +492,8 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
       return void setTimeout(() => setLinkMsg(""), 3000);
     }
     setLinkMsg("Gerando…");
-    const { data: token, error } = await supabase.rpc("client_link_token", { _client_id: c.id });
-    if (error || !token) {
+    const token = await issueLink({data:{clientId:c.id}}).catch(()=>null);
+    if (!token) {
       setLinkMsg("Aguarde salvar e tente de novo");
       return void setTimeout(() => setLinkMsg(""), 3000);
     }
@@ -566,9 +582,10 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         <button className="text-xs text-primary hover:underline" onClick={() => setShowAddr((v) => !v)}>
           {showAddr ? "▾ Ocultar endereço e CPF" : "▸ Mostrar endereço e CPF"}
         </button>
-        <button className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60" disabled={linkMsg === "Gerando…"} onClick={() => void copyLink()}>
+        <button className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60" disabled={busyLink} onClick={() => void copyLink()}>
           <Link2 className="h-3.5 w-3.5" />{linkMsg || "Copiar link do cliente"}
         </button>
+        <button className="rounded-md border px-2 py-0.5 text-xs text-destructive hover:bg-muted disabled:opacity-60" disabled={busyLink} onClick={() => void revoke()}>Revogar link pessoal</button>
         <label className="flex items-center gap-1 text-xs text-muted-foreground">
           Telefone
           <input
@@ -583,7 +600,7 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         <button
           title="Abrir conversa no WhatsApp com a mensagem e o link da ficha"
           className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60"
-          disabled={linkMsg === "Gerando…" || onlyDigits(c.telefone ?? "").length < 10}
+          disabled={busyLink || onlyDigits(c.telefone ?? "").length < 10}
           onClick={() => void openWhatsApp()}
         >
           <MessageCircle className="h-3.5 w-3.5" />WhatsApp

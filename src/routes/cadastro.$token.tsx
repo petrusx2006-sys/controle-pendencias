@@ -25,7 +25,8 @@ export const Route = createFileRoute("/cadastro/$token")({
       { name: "twitter:description", content: "Cadastro para entrega" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
+      { name: "referrer", content: "no-referrer" },
     ],
   }),
   component: Cadastro,
@@ -67,6 +68,8 @@ function Cadastro() {
   const { token } = Route.useParams();
   const q = useQuery({
     queryKey: ["client-by-token", token],
+    gcTime: 0,
+    refetchOnWindowFocus: "always",
     queryFn: async () => {
       const { data, error } = await supabase.rpc("client_by_token", { _token: token });
       if (error) throw error;
