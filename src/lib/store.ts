@@ -1,5 +1,5 @@
 export type Product = { id: string; name: string; price: number | null; extra?: boolean };
-export type Item = { id: string; productId: string; qty: number; type: "L" | "M"; delivered: boolean; extra?: boolean };
+export type Item = { id: string; productId: string; qty: number; type?: "L" | "M"; delivered: boolean; extra?: boolean };
 export type ShippingOption = { id: string; name: string; price: number | null };
 export type Client = {
   id: string;
@@ -23,7 +23,7 @@ export type Client = {
   estado?: string;
   cep?: string;
   items: Item[];
-  imposto: number | null;
+  imposto?: number | null;
   frete: number | null;
   shippingOptions?: ShippingOption[];
   outras: number | null;
@@ -35,60 +35,43 @@ export type Client = {
 export type Round = { id: string; name: string; products: Product[]; clients: Client[]; mixFee?: number | undefined; taxPerUnit?: number | undefined; pix?: string | undefined; extrasOpen?: boolean | undefined };
 export type Data = { rounds: Round[]; importedRounds?: string[] };
 
-export const MIX_FEE = 35;
-export const FIRST_ROUND_MIX_FEE = 17.5;
-export const roundMixFee = (r: Round) => r.mixFee ?? MIX_FEE;
-
-// Garante a taxa de mix de R$ 17,50 na 1ª compra salva antes desta regra existir.
-export function migrateMixFees(data: Data): Data {
-  return { ...data, rounds: data.rounds.map((r) => (r.mixFee == null && r.name.trim() === "1ª Compra Coletiva" ? { ...r, mixFee: FIRST_ROUND_MIX_FEE } : r)) };
-}
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export function newRound(name: string): Round {
-  return { id: uid(), name, products: [], clients: [], mixFee: 0 };
+  return { id: uid(), name, products: [], clients: [] };
 }
 
 export function newClient(name: string): Client {
-  return { id: uid(), name, createdAt: new Date().toISOString(), items: [], imposto: null, frete: null, outras: null, adicional: null, adicionalNota: "" };
+  return { id: uid(), name, createdAt: new Date().toISOString(), items: [], frete: null, outras: null, adicional: null, adicionalNota: "" };
 }
 
 export function seed(): Data {
   return { rounds: [] };
 }
 
-export const roundTaxPerUnit = (r: Round) => r.taxPerUnit ?? 0;
-
-// Imposto = valor por produto (definido na compra) × unidades pedidas pelo cliente, (L) e (M).
-// Produtos extras não pagam imposto. O valor adicional soma o adicional manual e os extras pagos;
-// "cobrancas" = imposto + frete + valor adicional, mostrado separado na ficha.
-export function clientTotals(c: Client, products: Product[], mixFee = MIX_FEE, taxPerUnit = 0) {
+// Produtos, extras e frete são somados sem taxas antigas de mix ou imposto.
+export function clientTotals(c: Client, products: Product[]) {
   let produtos = 0;
-  let mix = 0;
   let pendentes = 0;
-  let unidades = 0;
   let extras = 0;
-  for (const i of c.items) {
-    const p = products.find((x) => x.id === i.productId);
-    if (p?.price == null) pendentes++;
-    else if (i.extra || p.extra) extras += p.price * i.qty;
-    else produtos += p.price * i.qty;
-    if (i.type === "M") mix += mixFee * i.qty;
-    if (!i.extra && !p?.extra) unidades += i.qty;
+  for (const item of c.items) {
+    const product = products.find((candidate) => candidate.id === item.productId);
+    if (product?.price == null) pendentes++;
+    else if (item.extra || product.extra) extras += product.price * item.qty;
+    else produtos += product.price * item.qty;
   }
-  const imposto = taxPerUnit * unidades;
   const adicionalTotal = (c.adicional ?? 0) + extras;
-  const cobrancas = imposto + (c.frete ?? 0) + adicionalTotal;
-  const total = produtos + mix + (c.outras ?? 0) + cobrancas;
-  return { produtos, extras, mix, imposto, unidades, adicionalTotal, cobrancas, total, pendentes };
+  const cobrancas = (c.frete ?? 0) + adicionalTotal;
+  const total = produtos + (c.outras ?? 0) + cobrancas;
+  return { produtos, extras, adicionalTotal, cobrancas, total, pendentes };
 }
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-// Cobrança do cliente: sem Lote/Mix e sem imposto. Com transportadoras, cada
+// Com transportadoras, cada
 // opção numerada traz apenas o valor do frete; sem elas, mantém o frete único.
-export function chargeMessage(c: Client, products: Product[], pix: string) {
-  const t = clientTotals(c, products, 0, 0);
+export function chargeMessage(c: Client, products: Product[]) {
+  const t = clientTotals(c, products);
   const lines = c.items.map((i) => {
     const p = products.find((x) => x.id === i.productId);
     return `• ${i.qty} × ${p?.name ?? "Produto"}${i.extra || p?.extra ? " — extra" : ""}`;
@@ -116,8 +99,6 @@ export function chargeMessage(c: Client, products: Product[], pix: string) {
     ...lines,
     "",
     ...values,
-    "",
-    `Chave PIX: ${pix || "(a informar)"}`,
     "",
     options.length
       ? "Ao pagar, informe o número da opção escolhida e envie o comprovante por aqui. Obrigado!"

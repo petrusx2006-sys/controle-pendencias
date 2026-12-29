@@ -64,7 +64,7 @@ export function buildWhatsappOrder(draft: WhatsappDraft, existing: Product[]) {
       product = { id: uid(), name: item.name.trim(), price: null };
       products.push(product);
     }
-    return { id: uid(), productId: product.id, qty: item.quantity, type: "L" as const, delivered: false };
+    return { id: uid(), productId: product.id, qty: item.quantity, delivered: false };
   });
   if (!draft.name.trim() || !items.length) throw new Error("Informe o nome e pelo menos um produto.");
   const digits = onlyDigits(draft.phone);
