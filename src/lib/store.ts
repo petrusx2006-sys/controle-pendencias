@@ -5,12 +5,14 @@ export type Client = {
   id: string;
   name: string;
   createdAt?: string;
-  deliveryBusinessDays?: number;
+  deliveryBusinessDays?: number | undefined;
   paymentStatus?: "pending" | "confirmed";
   cancelled?: boolean;
-  deliveredAt?: string;
+  deliveredAt?: string | undefined;
   trackingCode?: string;
   telefone?: string;
+  email?: string;
+  paymentMethod?: string;
   nome_completo?: string;
   cpf?: string;
   rua?: string;

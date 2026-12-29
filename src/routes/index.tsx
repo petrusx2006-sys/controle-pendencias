@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Link2, Loader2, LockKeyhole, LogOut, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WhatsappImport } from "@/components/WhatsappImport";
+import { buildWhatsappOrder, type WhatsappDraft } from "@/lib/whatsapp-import";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
@@ -217,6 +219,14 @@ function OrganizerPanel({
     setNewName("");
   };
 
+  const importClient = (draft: WhatsappDraft) => {
+    const first = data.rounds[0] ?? newRound("Pedidos");
+    const { client, products } = buildWhatsappOrder(draft, first.products);
+    const updated = { ...first, products, clients: [...first.clients, client] };
+    setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
+    setPeriod(orderCalendarDate(client.createdAt!)!.slice(0, 7));
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 pb-8">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-4 border-b border-border py-4">
@@ -232,6 +242,7 @@ function OrganizerPanel({
         <Input className="min-w-48 flex-1" aria-label="Nome do novo cliente" placeholder="Nome do novo cliente" value={newName} onChange={(event) => setNewName(event.target.value)} />
         <Button type="submit">Adicionar pedido</Button>
       </form>
+      <WhatsappImport onSave={importClient} />
       <nav className="mb-5 flex flex-wrap gap-2" aria-label="Períodos dos pedidos">
         <Button type="button" size="sm" variant={period === "pendentes" ? "default" : "outline"} onClick={() => setPeriod("pendentes")}>Pendentes ({pendingCount})</Button>
         <Button type="button" size="sm" variant={period === "entregues" ? "default" : "outline"} onClick={() => setPeriod("entregues")}>Entregues ({deliveredCount})</Button>
@@ -668,24 +679,6 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
           />
         </label>
         <button
- className="text-xs text-primary hover:underline" onClick={() => setShowAddr((v) => !v)}>
-          {showAddr ? "▾ Ocultar endereço e CPF" : "▸ Mostrar endereço e CPF"}
-        </button>
-        <button className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60" disabled={linkMsg === "Gerando…"} onClick={() => void copyLink()}>
-          <Link2 className="h-3.5 w-3.5" />{linkMsg || "Copiar link do cliente"}
-        </button>
-        <label className="flex items-center gap-1 text-xs text-muted-foreground">
-          Telefone
-          <input
-            className={`${input} w-36 py-0.5 text-xs`}
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="(92) 98123-4567"
-            value={c.telefone ?? ""}
-            onChange={(e) => onChange({ ...c, telefone: formatPhone(e.target.value) })}
-          />
-        </label>
-        <button
           title="Abrir conversa no WhatsApp com a mensagem e o link da ficha"
           className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60"
           disabled={linkMsg === "Gerando…" || onlyDigits(c.telefone ?? "").length < 10}
@@ -708,6 +701,8 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
         )}
       </div>
       {showAddr && <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">E-mail<input className={`${input} w-full`} type="email" value={c.email ?? ""} onChange={(e) => onChange({ ...c, email: e.target.value })} /></label>
+        <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">Forma de pagamento<input className={`${input} w-full`} value={c.paymentMethod ?? ""} onChange={(e) => onChange({ ...c, paymentMethod: e.target.value })} /></label>
         {([
           ["nome_completo", "Nome completo (destinatário)", "text", "name"],
           ["cpf", "CPF", "numeric", "off"],

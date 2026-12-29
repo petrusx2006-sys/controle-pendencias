@@ -1,0 +1,55 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { parseWhatsappMessage, type WhatsappDraft } from "@/lib/whatsapp-import";
+
+const fields: { key: keyof Omit<WhatsappDraft, "items" | "unrecognized">; label: string }[] = [
+  { key: "name", label: "Nome" }, { key: "phone", label: "Celular" },
+  { key: "email", label: "E-mail" }, { key: "cpf", label: "CPF" },
+  { key: "street", label: "Endereço" }, { key: "number", label: "Número" },
+  { key: "complement", label: "Complemento" }, { key: "neighborhood", label: "Bairro" },
+  { key: "cep", label: "CEP" }, { key: "city", label: "Cidade" },
+  { key: "state", label: "Estado" }, { key: "paymentMethod", label: "Forma de pagamento" },
+];
+
+export function WhatsappImport({ onSave }: { onSave: (draft: WhatsappDraft) => void }) {
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const [draft, setDraft] = useState<WhatsappDraft | null>(null);
+  const invalid = !draft?.name.trim() || !draft.items.length || draft.items.some((item) => !item.name.trim() || !Number.isSafeInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 10000);
+  return (
+    <section className="mb-4 rounded-lg border border-border p-4">
+      <button type="button" className="text-sm font-medium text-primary hover:underline" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Fechar importação" : "Cadastrar colando mensagem do WhatsApp"}
+      </button>
+      {open && <div className="mt-3 space-y-4">
+        <label className="block space-y-1 text-sm">Cole a mensagem preenchida pelo cliente
+          <Textarea className="min-h-36" value={message} onChange={(event) => { setMessage(event.target.value); setDraft(null); }} />
+        </label>
+        <Button type="button" variant="outline" disabled={!message.trim()} onClick={() => setDraft(parseWhatsappMessage(message))}>Ler mensagem</Button>
+        {draft && <div className="space-y-4">
+          <p className="text-sm">Confira e corrija as informações antes de cadastrar.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {fields.map(({ key, label }) => <label key={key} className="grid gap-1 text-sm">{label}
+              <Input value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
+            </label>)}
+          </div>
+          <div className="space-y-2">
+            <h3 className="font-medium">Produtos e quantidades</h3>
+            {draft.items.map((item, index) => <div key={index} className="flex flex-wrap items-end gap-2">
+              <label className="min-w-48 flex-1 text-sm">Produto<Input value={item.name} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, name: event.target.value } : row) })} /></label>
+              <label className="w-28 text-sm">Quantidade<Input type="number" min={1} max={10000} step={1} value={item.quantity ?? ""} onChange={(event) => setDraft({ ...draft, items: draft.items.map((row, i) => i === index ? { ...row, quantity: event.target.value === "" ? null : Number(event.target.value) } : row) })} /></label>
+              <Button type="button" variant="outline" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== index) })}>Remover</Button>
+            </div>)}
+            <Button type="button" variant="outline" size="sm" onClick={() => setDraft({ ...draft, items: [...draft.items, { name: "", quantity: null, source: "" }] })}>Adicionar produto</Button>
+            <p className="text-xs text-muted-foreground">Produtos novos serão cadastrados sem preço; informe o valor depois na tabela de preços.</p>
+          </div>
+          {!!draft.unrecognized.length && <div className="rounded-md bg-muted p-3 text-sm"><p>Trechos não identificados — confira a mensagem:</p><ul className="list-inside list-disc">{draft.unrecognized.map((line, i) => <li key={i}>{line}</li>)}</ul></div>}
+          <Button type="button" disabled={invalid} onClick={() => { onSave(draft); setMessage(""); setDraft(null); setOpen(false); }}>Cadastrar cliente e pedido</Button>
+          {invalid && <p className="text-xs text-muted-foreground">Preencha o nome e ao menos um produto com quantidade válida.</p>}
+        </div>}
+      </div>}
+    </section>
+  );
+}
