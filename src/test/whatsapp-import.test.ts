@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWhatsappOrder, parseWhatsappMessage } from "@/lib/whatsapp-import";
+import { buildWhatsappOrder, normalizeImportedPhone, parseWhatsappMessage } from "@/lib/whatsapp-import";
 
 describe("importação de mensagem", () => {
   it("extrai campos identificados e pedidos com quantidade explícita", () => {
@@ -30,5 +30,22 @@ describe("importação de mensagem", () => {
     expect(result.products[1]).toMatchObject({ name: "Produto B", price: null });
     expect(result.client).toMatchObject({ telefone: "(11) 99999-9999", email: "pessoa@exemplo.test", paymentMethod: "PIX" });
     expect(result.client.items.map((item) => item.qty)).toEqual([2, 3]);
+  });
+
+  it("reconhece quantidade antes do produto e número de celular com +55", () => {
+    const draft = parseWhatsappMessage("NOME: Pessoa Exemplo\nNÚMERO: 670\nNUMERO DE CELULAR: +55 11 99999-9999\nPEDIDO:\n5 Produto A 60mg\n2 Produto B 20mg,\n1 Produto C;\nÁgua para produtos\nForma de pagamento: Pix");
+    expect(draft.number).toBe("670");
+    expect(draft.phone).toBe("(11) 99999-9999");
+    expect(draft.items.map(({ name, quantity }) => ({ name, quantity }))).toEqual([
+      { name: "Produto A 60mg", quantity: 5 }, { name: "Produto B 20mg", quantity: 2 },
+      { name: "Produto C", quantity: 1 }, { name: "Água para produtos", quantity: null },
+    ]);
+    expect(draft.paymentMethod).toBe("Pix");
+    expect(buildWhatsappOrder({ ...draft, items: draft.items.slice(0, 3) }, []).client.telefone).toBe("(11) 99999-9999");
+  });
+
+  it("preserva telefone internacional diferente do Brasil e DDD 55 sem código de país", () => {
+    expect(normalizeImportedPhone("+1 212 555 0100")).toBe("+1 212 555 0100");
+    expect(normalizeImportedPhone("(55) 99999-9999")).toBe("(55) 99999-9999");
   });
 });
