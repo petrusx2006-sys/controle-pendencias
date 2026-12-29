@@ -10,9 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  deleteOrganizerExtraRequest,
   getOrganizerAccess,
-  getOrganizerExtraRequests,
   loginOrganizer,
   logoutOrganizer,
 } from "@/lib/organizer.functions";
@@ -72,7 +70,6 @@ function Index() {
 
   const markLoggedOut = () => {
     qc.setQueryData(["organizer-access"], { authenticated: false });
-    qc.removeQueries({ queryKey: ["extra-requests"] });
   };
 
   const handleLogout = async () => {
@@ -243,7 +240,7 @@ function OrganizerPanel({
         {hasUndated && <Button type="button" size="sm" variant={period === "sem-data" ? "default" : "outline"} onClick={() => setPeriod("sem-data")}>Sem data</Button>}
       </nav>
       {!data.rounds.length && <p className="text-sm text-muted-foreground">Nenhum pedido cadastrado.</p>}
-      {data.rounds.map((round) => <RoundView key={round.id} data={data} setData={setData} deleteClient={deleteClient} roundId={round.id} period={period} onUnauthorized={onUnauthorized} />)}
+      {data.rounds.map((round) => <RoundView key={round.id} data={data} setData={setData} deleteClient={deleteClient} roundId={round.id} period={period} />)}
     </div>
   );
 }
@@ -271,7 +268,7 @@ function Products({ products, setProducts }: { products: Product[]; setProducts:
       <div className="overflow-hidden rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted text-left text-muted-foreground">
-            <tr><th className="px-3 py-2">Produto</th><th className="px-3 py-2 w-48">Preço unitário (R$)</th><th className="px-3 py-2 w-28" title="O cliente pode pedir pelo link dele">Extra p/ cliente</th><th className="w-10" /></tr>
+            <tr><th className="px-3 py-2">Produto</th><th className="px-3 py-2 w-48">Preço unitário (R$)</th><th className="w-10" /></tr>
           </thead>
           <tbody>
             {products.map((p) => (
@@ -280,7 +277,6 @@ function Products({ products, setProducts }: { products: Product[]; setProducts:
                 <td className="px-3 py-1.5">
                   <input className={`${input} w-full ${p.price == null ? "border-destructive" : ""}`} placeholder="a definir" defaultValue={p.price ?? ""} onBlur={(e) => update(p.id, { price: toNum(e.target.value) })} />
                 </td>
-                <td className="px-3 text-center"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`${p.name} disponível como extra`} checked={!!p.extra} onChange={(e) => update(p.id, { extra: e.target.checked })} /></td>
                 <td className="px-2">
                   <button title="Remover" className="text-muted-foreground hover:text-destructive" onClick={() => confirm(`Remover ${p.name}?`) && setProducts(products.filter((x) => x.id !== p.id))}>✕</button>
                 </td>
@@ -299,14 +295,12 @@ function RoundView({
   deleteClient,
   roundId,
   period,
-  onUnauthorized,
 }: {
   data: Data;
   setData: (d: Data) => void;
   deleteClient: (roundId: string, clientId: string) => void;
   roundId: string;
   period: string;
-  onUnauthorized: () => void;
 }) {
   const round = data.rounds.find((r) => r.id === roundId);
   const [q, setQ] = useState("");
@@ -315,21 +309,6 @@ function RoundView({
   const [showSummary, setShowSummary] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
   const [pdfError, setPdfError] = useState("");
-  const qc = useQueryClient();
-  const fetchExtraRequests = useServerFn(getOrganizerExtraRequests);
-  const reqs = useQuery({
-    queryKey: ["extra-requests"],
-    refetchInterval: 20000,
-    retry: false,
-    queryFn: async () => {
-      try {
-        return await fetchExtraRequests();
-      } catch (e) {
-        if (e instanceof Error && e.message.includes("Acesso restrito")) onUnauthorized();
-        throw e;
-      }
-    },
-  });
   if (!round) return null;
   const selectedClients = round.clients.filter((c) => selected.includes(c.id));
   const setRound = (patch: Partial<typeof round>) =>
@@ -369,10 +348,6 @@ function RoundView({
       <div className="mb-4 flex flex-wrap gap-6 rounded-lg bg-muted px-4 py-3 text-sm">
         <span>{round.clients.length} clientes</span>
         <span>Total geral: <strong>{brl(grand)}</strong></span>
-        <label className="flex items-center gap-1">
-          <input type="checkbox" checked={!!round.extrasOpen} onChange={(e) => setRound({ extrasOpen: e.target.checked || undefined })} />
-          Clientes podem pedir extras pelo link
-        </label>
         <button className="ml-auto text-primary hover:underline" onClick={() => setShowProducts((v) => !v)}>
           {showProducts ? "Ocultar tabela de preços" : `Tabela de preços (${round.products.length} produtos)`}
         </button>
@@ -413,7 +388,7 @@ function RoundView({
           <section key={date} className="space-y-3">
             <h2 className="font-semibold">{date === "sem-data" ? "Data não registrada" : date.split("-").reverse().join("/")}</h2>
             {dayClients.map((c) => (
-          <ClientCard key={c.id} requests={(reqs.data ?? []).filter((x) => x.client_id === c.id)} onRequestsChanged={() => void qc.invalidateQueries({ queryKey: ["extra-requests"] })} onUnauthorized={onUnauthorized} client={c} products={round.products} onChange={updateClient}
+          <ClientCard key={c.id} client={c} products={round.products} onChange={updateClient}
             selected={selected.includes(c.id)} onSelect={(checked) => setSelected(checked ? [...selected, c.id] : selected.filter((id) => id !== c.id))}
             onDelete={() => { if (confirm(`Excluir a ficha de ${c.name} e seus pedidos? Os dados de contato e links também serão removidos. Esta ação não pode ser desfeita.`)) deleteClient(roundId, c.id); }} />
             ))}
@@ -424,86 +399,8 @@ function RoundView({
   );
 }
 
-function MoneyField({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number | null) => void }) {
-  return (
-    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-      {label}
-      <input className={`${input} w-28`} placeholder="0,00" defaultValue={value ?? ""} onBlur={(e) => onChange(toNum(e.target.value))} />
-    </label>
-  );
-}
-
-type ExtraRequest = { id: string; client_id: string; product_id: string; qty: number };
-
-function ShippingEditor({ client: c, onChange }: { client: Client; onChange: (c: Client) => void }) {
-  const options = c.shippingOptions ?? [];
-  const setOptions = (shippingOptions: NonNullable<Client["shippingOptions"]>) => onChange({ ...c, shippingOptions });
-  const addOption = () => {
-    if (!options.length) {
-      // O frete já informado vira a primeira opção, sem ser cobrado duas vezes.
-      onChange({ ...c, frete: null, shippingOptions: [{ id: uid(), name: "", price: c.frete }] });
-      return;
-    }
-    setOptions([...options, { id: uid(), name: "", price: null }]);
-  };
-  const removeOption = (id: string) => {
-    const removed = options.find((option) => option.id === id);
-    if (options.length === 1) {
-      // Ao voltar ao frete único, conserva o valor que estava na opção.
-      onChange({ ...c, frete: removed?.price ?? null, shippingOptions: [] });
-      return;
-    }
-    setOptions(options.filter((option) => option.id !== id));
-  };
-
-  return (
-    <div className="mt-4 rounded-md border border-border p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">Frete e transportadoras</span>
-        <button type="button" className="text-xs text-primary hover:underline" onClick={addOption}>+ Adicionar transportadora</button>
-      </div>
-      {!options.length ? (
-        <MoneyField label="Frete único" value={c.frete} onChange={(v) => onChange({ ...c, frete: v })} />
-      ) : (
-        <div className="space-y-2">
-          {options.map((option, index) => (
-            <div key={option.id} className="flex flex-wrap items-center gap-2">
-              <span className="w-7 text-xs font-medium text-muted-foreground">[{index + 1}]</span>
-              <input
-                className={`${input} min-w-40 flex-1`}
-                aria-label={`Transportadora ${index + 1}`}
-                placeholder="Nome da transportadora"
-                value={option.name}
-                onChange={(e) => setOptions(options.map((item) => item.id === option.id ? { ...item, name: e.target.value } : item))}
-              />
-              <input
-                className={`${input} w-28`}
-                aria-label={`Valor do frete ${index + 1}`}
-                inputMode="decimal"
-                placeholder="0,00"
-                defaultValue={option.price ?? ""}
-                onBlur={(e) => {
-                  const value = toNum(e.target.value);
-                  if (value == null || (Number.isFinite(value) && value >= 0)) {
-                    setOptions(options.map((item) => item.id === option.id ? { ...item, price: value } : item));
-                  } else {
-                    e.target.value = option.price == null ? "" : String(option.price);
-                  }
-                }}
-              />
-              <button type="button" className="text-muted-foreground hover:text-destructive" aria-label={`Remover transportadora ${index + 1}`} title="Remover transportadora" onClick={() => removeOption(option.id)}>✕</button>
-            </div>
-          ))}
-          <p className="text-xs text-muted-foreground">Na cobrança, cada opção terá seu total calculado com os extras.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ClientCard({ client: c, products, onChange, onDelete, selected, onSelect, requests, onRequestsChanged, onUnauthorized }: { requests: ExtraRequest[]; onRequestsChanged: () => void; onUnauthorized: () => void; client: Client; products: Product[]; onChange: (c: Client) => void; onDelete: () => void; selected: boolean; onSelect: (checked: boolean) => void }) {
+function ClientCard({ client: c, products, onChange, onDelete, selected, onSelect }: { client: Client; products: Product[]; onChange: (c: Client) => void; onDelete: () => void; selected: boolean; onSelect: (checked: boolean) => void }) {
   const t = clientTotals(c, products);
-  const removeExtraRequest = useServerFn(deleteOrganizerExtraRequest);
   const [pid, setPid] = useState(products[0]?.id ?? "");
   const [qty, setQty] = useState("1");
   const [showAddr, setShowAddr] = useState(true);
@@ -558,29 +455,8 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
   const openCharge = () => {
     const digits = onlyDigits(c.telefone ?? "");
     if (digits.length < 10) return;
-    const incompleteShipping = (c.shippingOptions ?? []).some((option) => !option.name.trim() || option.price == null || !Number.isFinite(option.price) || option.price < 0);
-    if (incompleteShipping) {
-      setLinkMsg("Complete transportadora e valor");
-      return void setTimeout(() => setLinkMsg(""), 3000);
-    }
     const phone = digits.startsWith("55") ? digits : `55${digits}`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(chargeMessage(c, products))}`, "_blank", "noopener");
-  };
-  const [reqMsg, setReqMsg] = useState("");
-  const resolveRequest = async (rq: ExtraRequest, paid: boolean) => {
-    const p = products.find((x) => x.id === rq.product_id);
-    if (paid && !confirm(`Confirmar pagamento de ${rq.qty} × ${p?.name ?? "produto"}? O item entra no pedido de ${c.name}.`)) return;
-    if (!paid && !confirm(`Recusar o pedido extra de ${p?.name ?? "produto"}?`)) return;
-    try {
-      await removeExtraRequest({ data: { id: rq.id } });
-    } catch (e) {
-      if (e instanceof Error && e.message.includes("Acesso restrito")) { onUnauthorized(); return; }
-      setReqMsg("Não foi possível salvar. Tente de novo.");
-      return;
-    }
-    setReqMsg("");
-    if (paid) onChange({ ...c, items: [...c.items, { id: uid(), productId: rq.product_id, qty: rq.qty, delivered: false, extra: true }] });
-    onRequestsChanged();
   };
   const allDelivered = c.items.length > 0 && c.items.every((i) => i.delivered);
   const deliveredCount = c.items.filter((i) => i.delivered).length;
@@ -668,7 +544,7 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
           <MessageCircle className="h-3.5 w-3.5" />WhatsApp
         </button>
         <button
-          title="Enviar cobrança (pedido, frete, extras e total) pelo WhatsApp"
+          title="Enviar cobrança (pedido e total) pelo WhatsApp"
           className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60"
           disabled={onlyDigits(c.telefone ?? "").length < 10}
           onClick={openCharge}
@@ -726,7 +602,7 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
             return (
               <tr key={i.id} className={`border-t border-border transition-colors ${i.delivered ? "bg-delivered text-delivered-foreground" : ""}`}>
                 <td className="py-1.5"><input type="checkbox" className="h-4 w-4 accent-primary" checked={i.delivered} onChange={(e) => setItem({ delivered: e.target.checked })} /></td>
-                <td className={i.delivered ? "line-through" : ""}>{p?.name ?? "Produto removido"}{i.extra && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground no-underline">extra pago</span>}</td>
+                <td className={i.delivered ? "line-through" : ""}>{p?.name ?? "Produto removido"}</td>
                 <td><input key={i.qty} type="number" min={1} className={`${input} w-14`} defaultValue={i.qty} onFocus={(e) => e.target.select()} onBlur={(e) => { const n = Math.max(1, Math.floor(Number(e.target.value)) || 1); if (n !== i.qty) setItem({ qty: n }); else e.target.value = String(n); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></td>
                 <td className="text-right">{p?.price == null ? <span className="text-destructive">a definir</span> : brl(p.price)}</td>
                 <td className="text-right">{p?.price == null ? "—" : brl(p.price * i.qty)}</td>
@@ -737,25 +613,6 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         </tbody>
       </table>
 
-      {requests.length > 0 && (
-        <div className="mt-3 rounded-md border border-pending-border bg-pending-soft p-3">
-          <p className="mb-2 text-sm font-semibold">Extras pedidos pelo cliente — aguardando pagamento</p>
-          <ul className="space-y-1.5 text-sm">
-            {requests.map((rq) => {
-              const p = products.find((x) => x.id === rq.product_id);
-              return (
-                <li key={rq.id} className="flex flex-wrap items-center gap-2">
-                  <span className="flex-1">{rq.qty} × {p?.name ?? "Produto removido"} {p?.price != null && <span className="text-muted-foreground">({brl(p.price * rq.qty)})</span>}</span>
-                  <Button size="sm" onClick={() => void resolveRequest(rq, true)}>Confirmar pagamento</Button>
-                  <Button size="sm" variant="ghost" onClick={() => void resolveRequest(rq, false)}>Recusar</Button>
-                </li>
-              );
-            })}
-          </ul>
-          {reqMsg && <p role="alert" className="mt-1 text-xs text-destructive">{reqMsg}</p>}
-        </div>
-      )}
-
       <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <select className={`${input} flex-1 min-w-40`} value={pid} onChange={(e) => setPid(e.target.value)}>
           {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -764,26 +621,8 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         <button className={btnGhost} onClick={() => pid && onChange({ ...c, items: [...c.items, { id: uid(), productId: pid, qty: Math.max(1, Number(qty) || 1), delivered: false }] })}>+ Adicionar item</button>
       </div>
 
-      <ShippingEditor client={c} onChange={onChange} />
-
       <div className="mt-4 flex flex-wrap items-end gap-4">
-        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Total extras
-          <span className="rounded-md border border-border bg-muted px-2 py-1 text-sm font-medium text-foreground">{brl(t.adicionalTotal)}</span>
-        </div>
-        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Frete + Adicional
-          <span className="rounded-md border border-border bg-muted px-2 py-1 text-sm font-semibold text-foreground">{brl(t.cobrancas)}</span>
-        </div>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Obs. adicional
-          <input className={`${input} w-44`} value={c.adicionalNota} onChange={(e) => onChange({ ...c, adicionalNota: e.target.value })} />
-        </label>
         <div className="ml-auto text-right text-sm">
-          <div className="text-muted-foreground">Produtos {brl(t.produtos)}</div>
-          <div className="text-muted-foreground">
-            Frete {brl(c.frete ?? 0)} + Total extras {brl(t.adicionalTotal)} = <strong className="text-foreground">{brl(t.cobrancas)}</strong>
-          </div>
           <div className="text-lg font-semibold">{brl(t.total)}</div>
           {t.pendentes > 0 && <div className="text-xs text-destructive">{t.pendentes} item(ns) sem preço</div>}
         </div>

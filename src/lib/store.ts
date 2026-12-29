@@ -24,11 +24,11 @@ export type Client = {
   cep?: string;
   items: Item[];
   imposto?: number | null;
-  frete: number | null;
+  frete?: number | null;
   shippingOptions?: ShippingOption[];
-  outras: number | null;
-  adicional: number | null;
-  adicionalNota: string;
+  outras?: number | null;
+  adicional?: number | null;
+  adicionalNota?: string;
   // Quando o próprio cliente enviou os dados pelo link geral (só na tela, não fica nos pedidos).
   enviadoEm?: string | undefined;
 };
@@ -42,67 +42,37 @@ export function newRound(name: string): Round {
 }
 
 export function newClient(name: string): Client {
-  return { id: uid(), name, createdAt: new Date().toISOString(), items: [], frete: null, outras: null, adicional: null, adicionalNota: "" };
+  return { id: uid(), name, createdAt: new Date().toISOString(), items: [] };
 }
 
 export function seed(): Data {
   return { rounds: [] };
 }
 
-// Produtos, extras e frete são somados sem taxas antigas de mix ou imposto.
+// O total considera somente os produtos, inclusive itens antigos que tinham outra classificação.
 export function clientTotals(c: Client, products: Product[]) {
   let produtos = 0;
   let pendentes = 0;
-  let extras = 0;
   for (const item of c.items) {
     const product = products.find((candidate) => candidate.id === item.productId);
     if (product?.price == null) pendentes++;
-    else if (item.extra || product.extra) extras += product.price * item.qty;
     else produtos += product.price * item.qty;
   }
-  const adicionalTotal = (c.adicional ?? 0) + extras;
-  const cobrancas = (c.frete ?? 0) + adicionalTotal;
-  const total = produtos + (c.outras ?? 0) + cobrancas;
-  return { produtos, extras, adicionalTotal, cobrancas, total, pendentes };
+  return { produtos, total: produtos, pendentes };
 }
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-// Com transportadoras, cada
-// opção numerada traz apenas o valor do frete; sem elas, mantém o frete único.
 export function chargeMessage(c: Client, products: Product[]) {
   const t = clientTotals(c, products);
-  const lines = c.items.map((i) => {
-    const p = products.find((x) => x.id === i.productId);
-    return `• ${i.qty} × ${p?.name ?? "Produto"}${i.extra || p?.extra ? " — extra" : ""}`;
+  const lines = c.items.map((item) => {
+    const product = products.find((candidate) => candidate.id === item.productId);
+    return `• ${item.qty} × ${product?.name ?? "Produto"}`;
   });
-  const options = c.shippingOptions ?? [];
-  const values = options.length
-    ? [
-        ...(t.adicionalTotal > 0 ? [`Valor dos extras: ${brl(t.adicionalTotal)}`, ""] : []),
-        "Opções de envio (escolha uma):",
-        ...options.map((option, index) => {
-          const price = option.price ?? 0;
-          return `[${index + 1}] ${option.name.trim() || `Transportadora ${index + 1}`} — ${brl(price)}`;
-        }),
-      ]
-    : [
-        "Valores a pagar:",
-        `• Frete: ${brl(c.frete ?? 0)}`,
-        ...(t.adicionalTotal > 0 ? [`• Extras: ${brl(t.adicionalTotal)}`] : []),
-        `Total: ${brl((c.frete ?? 0) + t.adicionalTotal)}`,
-      ];
   return [
-    `Olá, ${c.name}! Aqui é da organização da compra coletiva.`,
-    "",
-    "Resumo do seu pedido:",
-    ...lines,
-    "",
-    ...values,
-    "",
-    options.length
-      ? "Ao pagar, informe o número da opção escolhida e envie o comprovante por aqui. Obrigado!"
-      : "Por favor, envie o comprovante após o pagamento. Obrigado!",
+    `Olá, ${c.name}! Aqui é da organização do pedido.`, "", "Resumo do seu pedido:", ...lines, "",
+    t.pendentes ? "Há produtos com preço a definir." : `Total: ${brl(t.total)}`,
+    "", "Por favor, envie o comprovante após o pagamento. Obrigado!",
   ].join("\n");
 }
 
