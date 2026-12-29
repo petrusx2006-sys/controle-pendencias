@@ -197,7 +197,6 @@ function OrganizerPanel({
 }) {
   const { data, setData, status, retry } = useCloudData({ onUnauthorized });
   const [period, setPeriod] = useState("pendentes");
-  const [newName, setNewName] = useState("");
 
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
   const allClients = data.rounds.flatMap((round) => round.clients);
@@ -207,16 +206,13 @@ function OrganizerPanel({
   const deliveredCount = allClients.filter((client) => !client.cancelled && isDelivered(client)).length;
   const cancelledCount = allClients.filter((client) => client.cancelled).length;
   const hasUndated = allClients.some((client) => !client.createdAt || !orderCalendarDate(client.createdAt));
-  const addClient = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const name = newName.trim();
+  const addClient = (name: string) => {
     if (!name) return;
     const client = newClient(name);
     const first = data.rounds[0] ?? newRound("Pedidos");
     const updated = { ...first, clients: [...first.clients, client] };
     setData({ ...data, rounds: data.rounds.length ? data.rounds.map((round, i) => i === 0 ? updated : round) : [updated] });
     setPeriod(orderCalendarDate(client.createdAt!)!.slice(0, 7));
-    setNewName("");
   };
 
   const importClient = (draft: WhatsappDraft) => {
@@ -238,11 +234,7 @@ function OrganizerPanel({
           <Button variant="outline" size="sm" disabled={loggingOut} onClick={onLogout}><LogOut className="h-4 w-4" />Sair</Button>
         </div>
       </header>
-      <form className="mb-4 flex flex-wrap gap-2" onSubmit={addClient}>
-        <Input className="min-w-48 flex-1" aria-label="Nome do novo cliente" placeholder="Nome do novo cliente" value={newName} onChange={(event) => setNewName(event.target.value)} />
-        <Button type="submit">Adicionar pedido</Button>
-      </form>
-      <WhatsappImport onSave={importClient} />
+      <WhatsappImport onSave={importClient} onSaveName={addClient} />
       <nav className="mb-5 flex flex-wrap gap-2" aria-label="Períodos dos pedidos">
         <Button type="button" size="sm" variant={period === "pendentes" ? "default" : "outline"} onClick={() => setPeriod("pendentes")}>Pendentes ({pendingCount})</Button>
         <Button type="button" size="sm" variant={period === "entregues" ? "default" : "outline"} onClick={() => setPeriod("entregues")}>Entregues ({deliveredCount})</Button>
