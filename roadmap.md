@@ -27,7 +27,3 @@
 - [x] Remover imposto e indicações de Lote/Mix somente da mensagem de cobrança.
 - [x] Validar cálculos, edição na ficha e funcionamento no painel.
 
-# Cliente do PDF
-- [x] Conferir nome completo, CPF, endereço e uma caneta Synedica Retatrutida 40mg; classificação Mix (M) confirmada pelo usuário.
-- [x] Confirmar compra de destino: “3ª Compra China de Verdade”, preservando a ficha existente de Daniela Lobo.
-- [x] Atualizar o nome da ficha para Daniela de Sousa Lobo Silva, preservando telefone, pedido Mix e link; conferir produto e todos os campos do PDF no navegador, inclusive após recarregar.

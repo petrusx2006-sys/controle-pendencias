@@ -7,7 +7,7 @@ import {
   saveOrganizerState,
 } from "./organizer.functions";
 import {
-  EMPTY_CONTACT_KEY, LEGACY_KEY, contactKey, importSecondRound, mergeContacts, migrateMixFees, seed, splitContacts,
+  EMPTY_CONTACT_KEY, contactKey, mergeContacts, migrateMixFees, seed, splitContacts,
   type Data,
 } from "./store";
 
@@ -131,11 +131,10 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
         if (savedState) {
           base = savedState;
         } else {
-          // Primeira vez na nuvem: aproveita o que estava salvo neste navegador.
-          const raw = localStorage.getItem(LEGACY_KEY);
-          base = raw ? (JSON.parse(raw) as Data) : seed();
+          // Um novo banco começa vazio, sem recuperar dados de outro aplicativo.
+          base = seed();
         }
-        base = migrateMixFees(importSecondRound(base));
+        base = migrateMixFees(base);
         const merged = mergeContacts(base, rows);
         latest.current = merged;
         if (!first) savedBlob.current = JSON.stringify(splitContacts(merged).blob);
@@ -166,3 +165,4 @@ export function useCloudData(options?: { onUnauthorized?: () => void }) {
 
   return { data, setData, status, retry: flush };
 }
+

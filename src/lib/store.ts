@@ -1,5 +1,3 @@
-import { SECOND_ORDERS, SECOND_PRODUCTS, SECOND_ROUND_ID } from "./second-round";
-
 export type Product = { id: string; name: string; price: number | null; extra?: boolean };
 export type Item = { id: string; productId: string; qty: number; type: "L" | "M"; delivered: boolean; extra?: boolean };
 export type ShippingOption = { id: string; name: string; price: number | null };
@@ -43,112 +41,12 @@ export function newRound(name: string): Round {
   return { id: uid(), name, products: [], clients: [], mixFee: 0 };
 }
 
-// Tabela de preços do 1º RAPPE — 1ª Compra Coletiva
-const PRODUCTS: [string, string, number | null][] = [
-  ["reta", "Retatrutida 60mg", 260],
-  ["tirz", "Tirzepatida 60mg", 230.6],
-  ["ghk", "GHK-Cu 100mg", 106.3],
-  ["klow", "Klow 80mg", 235],
-  ["glow", "Glow 70mg", 220.7],
-  ["nad", "NAD+ 1000mg", 150],
-  ["cagri", "Cagrilintide 10mg", 271],
-  ["aod", "AOD-9604 10mg", 250],
-  ["semax", "Semax 10mg", 132],
-  ["selank", "Selank 10mg", 132],
-  ["slup", "SLU-PP-332 10mg", 215],
-  ["wolv", "Wolverine (BPC157 + TB500) 20mg", 202.8],
-  ["ghfrag15", "GH-Frag 15mg", 332],
-  ["lemon", "Lemon Bottle 10ml", 146],
-  ["cbl", "CBL514 40mg", 325],
-  ["cjc", "CJC-1295 + Ipamorelin 10mg", 210],
-  ["kpv", "KPV 10mg", 185],
-  ["ss31", "SS-31 50mg", 353],
-  ["mots", "MOTS-C 40mg", 296],
-  ["ara", "ARA-290 10mg", 160],
-];
-
-type O = [string, number, "L" | "M"];
-const ORDERS: [string, O[], number?, string?][] = [
-  ["Alex Santos", [["ghk", 1, "L"]]],
-  ["Ana Paula", [["ghk", 1, "L"]]],
-  ["Anastácia", [["reta", 2, "L"]]],
-  ["Carina Bitencourt", [["reta", 1, "M"], ["ghk", 1, "M"]]],
-  ["Carlos", [["nad", 1, "L"], ["mots", 1, "M"], ["ara", 1, "M"]]],
-  ["Cícera Cristina Araujo", [["aod", 2, "M"]]],
-  ["Darci", [["reta", 3, "L"], ["tirz", 1, "M"], ["ghk", 2, "L"], ["glow", 2, "M"]]],
-  ["Deusa", [["ghk", 3, "L"], ["nad", 1, "L"]]],
-  ["Diego Maester", [["reta", 1, "M"]]],
-  ["Fabiano G.", [["glow", 1, "M"]]],
-  ["Filipe Nunes", [["reta", 1, "L"], ["ghk", 1, "M"], ["nad", 3, "L"], ["cagri", 1, "M"], ["aod", 1, "M"], ["ss31", 3, "M"], ["mots", 5, "M"]]],
-  ["Gabriel Felipe", [["klow", 1, "M"], ["glow", 1, "M"]]],
-  ["Gabriel Oliveira", [["reta", 1, "L"]]],
-  ["Grace Almeida", [["wolv", 2, "M"]]],
-  ["Jacqueline", [["reta", 1, "L"], ["ghk", 1, "L"]]],
-  ["Leonardo Carvalho", [["ghk", 1, "L"]]],
-  ["Lucas Trassi", [["tirz", 1, "M"], ["semax", 1, "M"]]],
-  ["Marta Leite", [["klow", 1, "M"], ["wolv", 2, "M"]]],
-  ["Michelle Bomfim", [["aod", 1, "M"], ["semax", 1, "M"], ["selank", 1, "M"]]],
-  ["Monica", [["mots", 1, "M"]]],
-  ["Nivia", [["reta", 2, "M"], ["ghk", 2, "M"], ["nad", 2, "L"], ["wolv", 1, "M"]]],
-  ["Renata", [["reta", 1, "M"], ["klow", 1, "M"], ["glow", 1, "M"], ["ghfrag15", 1, "M"]]],
-  ["Rosemary Mendes", [["reta", 1, "L"], ["cagri", 1, "M"]]],
-  ["Rosemeiry", [["ghk", 1, "L"], ["semax", 1, "M"], ["cjc", 1, "M"], ["kpv", 1, "M"], ["mots", 1, "M"]], 285, "Desistência posterior"],
-  ["Shirlei", [["kpv", 1, "M"], ["mots", 1, "M"]], 285, "Desistência posterior"],
-  ["Simeire", [["reta", 1, "L"], ["aod", 1, "M"]]],
-  ["Valdemio", [["nad", 2, "L"]]],
-  ["Vania", [["ghk", 1, "M"], ["cjc", 1, "M"], ["kpv", 1, "M"], ["aod", 1, "M"]], 250, "Desistência posterior"],
-  ["Virginia", [["tirz", 1, "M"], ["nad", 1, "L"]]],
-  ["Walquiria", [["tirz", 1, "M"], ["ghk", 1, "M"]]],
-  ["William Souza", [["cagri", 1, "M"]]],
-];
-
 export function newClient(name: string): Client {
   return { id: uid(), name, items: [], imposto: null, frete: null, outras: null, adicional: null, adicionalNota: "" };
 }
 
 export function seed(): Data {
-  return {
-    importedRounds: [SECOND_ROUND_ID],
-    rounds: [
-      {
-        id: uid(),
-        name: "1ª Compra Coletiva",
-        mixFee: FIRST_ROUND_MIX_FEE,
-        products: PRODUCTS.map(([id, name, price]) => ({ id, name, price })),
-        clients: ORDERS.map(([name, items, ad, nota]) => ({
-          ...newClient(name),
-          adicional: ad ?? null,
-          adicionalNota: nota ?? "",
-          items: items.map(([productId, qty, type]) => ({ id: uid(), productId, qty, type, delivered: false })),
-        })),
-      },
-      secondRound(),
-    ],
-  };
-}
-
-export function secondRound(): Round {
-  return {
-    id: SECOND_ROUND_ID,
-    name: "2ª Compra Coletiva",
-    mixFee: MIX_FEE,
-    products: SECOND_PRODUCTS.map(([id, name, price]) => ({ id, name, price })),
-    clients: SECOND_ORDERS.map(([name, items]) => ({
-      ...newClient(name),
-      items: items.map(([productId, qty, type]) => ({ id: uid(), productId, qty, type, delivered: false })),
-    })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-  };
-}
-
-// Append only once, preserving saved prices, orders, charges and delivery states.
-export function importSecondRound(data: Data): Data {
-  if (data.importedRounds?.includes(SECOND_ROUND_ID)) return data;
-  const exists = data.rounds.some((r) => r.id === SECOND_ROUND_ID || r.name.trim() === "2ª Compra Coletiva");
-  return {
-    ...data,
-    rounds: exists ? data.rounds : [...data.rounds, secondRound()],
-    importedRounds: [...(data.importedRounds ?? []), SECOND_ROUND_ID],
-  };
+  return { rounds: [] };
 }
 
 export const roundTaxPerUnit = (r: Round) => r.taxPerUnit ?? 0;
@@ -269,3 +167,4 @@ export function mergeContacts(data: Data, rows: ContactRow[]): Data {
     })),
   };
 }
+
