@@ -48,7 +48,7 @@ export async function readOrganizerState() {
 export async function writeOrganizerState(data: Data) {
   const { error } = await supabaseAdmin.from("app_state").upsert({
     id: "main",
-    data: data as unknown as NonNullable<Json>,
+    data: data as unknown as Exclude<Json, null>,
     updated_at: new Date().toISOString(),
   });
   if (error) throw new Error("Não foi possível salvar os pedidos.");
@@ -102,3 +102,4 @@ export async function deleteOrganizerExtraRequest(id: string) {
   const { error } = await supabaseAdmin.from("client_extra_requests").delete().eq("id", id);
   if (error) throw new Error("Não foi possível atualizar o pedido extra.");
 }
+
