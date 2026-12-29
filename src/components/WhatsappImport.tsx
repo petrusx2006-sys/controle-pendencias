@@ -13,21 +13,28 @@ const fields: { key: keyof Omit<WhatsappDraft, "items" | "unrecognized">; label:
   { key: "state", label: "Estado" }, { key: "paymentMethod", label: "Forma de pagamento" },
 ];
 
-export function WhatsappImport({ onSave }: { onSave: (draft: WhatsappDraft) => void }) {
-  const [open, setOpen] = useState(false);
+export function WhatsappImport({ onSave, onSaveName }: { onSave: (draft: WhatsappDraft) => void; onSaveName: (name: string) => void }) {
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState<WhatsappDraft | null>(null);
   const invalid = !draft?.name.trim() || !draft.items.length || draft.items.some((item) => !item.name.trim() || !Number.isSafeInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 10000);
+  const addClient = () => {
+    const text = message.trim();
+    if (!text) return;
+    if (!/[\r\n:]/.test(text)) {
+      onSaveName(text);
+      setMessage("");
+      setDraft(null);
+      return;
+    }
+    setDraft(parseWhatsappMessage(text));
+  };
   return (
     <section className="mb-4 rounded-lg border border-border p-4">
-      <button type="button" className="text-sm font-medium text-primary hover:underline" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Fechar importação" : "Cadastrar colando mensagem do WhatsApp"}
-      </button>
-      {open && <div className="mt-3 space-y-4">
-        <label className="block space-y-1 text-sm">Cole a mensagem preenchida pelo cliente
-          <Textarea className="min-h-36" value={message} onChange={(event) => { setMessage(event.target.value); setDraft(null); }} />
+      <div className="space-y-4">
+        <label className="block space-y-1 text-sm">Novo cliente: digite o nome ou cole a mensagem completa do WhatsApp
+          <Textarea className="min-h-28" placeholder="Nome do cliente ou formulário preenchido" value={message} onChange={(event) => { setMessage(event.target.value); setDraft(null); }} />
         </label>
-        <Button type="button" variant="outline" disabled={!message.trim()} onClick={() => setDraft(parseWhatsappMessage(message))}>Ler mensagem</Button>
+        <Button type="button" disabled={!message.trim()} onClick={addClient}>Adicionar cliente</Button>
         {draft && <div className="space-y-4">
           <p className="text-sm">Confira e corrija as informações antes de cadastrar.</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -46,10 +53,10 @@ export function WhatsappImport({ onSave }: { onSave: (draft: WhatsappDraft) => v
             <p className="text-xs text-muted-foreground">Produtos novos serão cadastrados sem preço; informe o valor depois na tabela de preços.</p>
           </div>
           {!!draft.unrecognized.length && <div className="rounded-md bg-muted p-3 text-sm"><p>Trechos não identificados — confira a mensagem:</p><ul className="list-inside list-disc">{draft.unrecognized.map((line, i) => <li key={i}>{line}</li>)}</ul></div>}
-          <Button type="button" disabled={invalid} onClick={() => { onSave(draft); setMessage(""); setDraft(null); setOpen(false); }}>Cadastrar cliente e pedido</Button>
+          <Button type="button" disabled={invalid} onClick={() => { onSave(draft); setMessage(""); setDraft(null); }}>Cadastrar cliente e pedido</Button>
           {invalid && <p className="text-xs text-muted-foreground">Preencha o nome e ao menos um produto com quantidade válida.</p>}
         </div>}
-      </div>}
+      </div>
     </section>
   );
 }
