@@ -4,6 +4,12 @@ export type ShippingOption = { id: string; name: string; price: number | null };
 export type Client = {
   id: string;
   name: string;
+  createdAt?: string;
+  deliveryBusinessDays?: number;
+  paymentStatus?: "pending" | "confirmed";
+  cancelled?: boolean;
+  deliveredAt?: string;
+  trackingCode?: string;
   telefone?: string;
   nome_completo?: string;
   cpf?: string;
@@ -42,7 +48,7 @@ export function newRound(name: string): Round {
 }
 
 export function newClient(name: string): Client {
-  return { id: uid(), name, items: [], imposto: null, frete: null, outras: null, adicional: null, adicionalNota: "" };
+  return { id: uid(), name, createdAt: new Date().toISOString(), items: [], imposto: null, frete: null, outras: null, adicional: null, adicionalNota: "" };
 }
 
 export function seed(): Data {
