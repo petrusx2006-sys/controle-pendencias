@@ -83,9 +83,12 @@ function parseItem(source: string): ImportedOrderItem {
   const prefix = itemText.match(/^(\d+)\s*(?:x|×|un(?:idades?)?\b)\s*(.+)$/i);
   const suffix = itemText.match(/^(.+?)\s*(?:x|×)\s*(\d+)\s*$/i);
   const column = itemText.match(/^(.+?)(?:\t+|\s{2,})(\d+)\s*$/);
-  const barePrefix = itemText.match(/^(\d+)\s+(.+)$/);
-  const quantity = prefix ? Number(prefix[1]) : suffix ? Number(suffix[2]) : column ? Number(column[2]) : barePrefix ? Number(barePrefix[1]) : null;
-  const name = (prefix?.[2] ?? suffix?.[1] ?? column?.[1] ?? barePrefix?.[2] ?? itemText).trim().replace(/[,;]+\s*$/, "").trim();
+  // Alguns nomes começam com número e hífen; não trate o prefixo como quantidade.
+  const numericProductName = /^5\s*-\s*(?:amino|htp)\b/i.test(itemText);
+  const hyphenPrefix = numericProductName ? null : itemText.match(/^(\d+)\s*-\s*(\S.*)$/);
+  const barePrefix = numericProductName ? null : itemText.match(/^(\d+)\s+(.+)$/);
+  const quantity = prefix ? Number(prefix[1]) : suffix ? Number(suffix[2]) : column ? Number(column[2]) : hyphenPrefix ? Number(hyphenPrefix[1]) : barePrefix ? Number(barePrefix[1]) : null;
+  const name = (prefix?.[2] ?? suffix?.[1] ?? column?.[1] ?? hyphenPrefix?.[2] ?? barePrefix?.[2] ?? itemText).trim().replace(/[,;]+\s*$/, "").trim();
   return { name, quantity: quantity && quantity > 0 ? quantity : null, source };
 }
 
