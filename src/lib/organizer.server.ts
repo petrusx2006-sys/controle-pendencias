@@ -2,6 +2,7 @@ import { setResponseHeader, useSession } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import type { Contact, ContactRow, Data } from "./store";
+import { cleanupDeletedClient } from "./client-deletion";
 
 type OrganizerSession = { organizer?: boolean };
 
@@ -101,5 +102,23 @@ export async function readOrganizerExtraRequests(): Promise<ExtraRequestRow[]> {
 export async function deleteOrganizerExtraRequest(id: string) {
   const { error } = await supabaseAdmin.from("client_extra_requests").delete().eq("id", id);
   if (error) throw new Error("Não foi possível atualizar o pedido extra.");
+}
+
+export async function cleanupOrganizerClient(id: string) {
+  await cleanupDeletedClient(id, {
+    readState: readOrganizerState,
+    async removeLinks(clientId) {
+      const { error } = await supabaseAdmin.from("client_links").delete().eq("client_id", clientId);
+      if (error) throw new Error("Não foi possível excluir os links do cliente.");
+    },
+    async removeRequests(clientId) {
+      const { error } = await supabaseAdmin.from("client_extra_requests").delete().eq("client_id", clientId);
+      if (error) throw new Error("Não foi possível excluir as solicitações do cliente.");
+    },
+    async removeContact(clientId) {
+      const { error } = await supabaseAdmin.from("client_contacts").delete().eq("client_id", clientId);
+      if (error) throw new Error("Não foi possível excluir os contatos do cliente.");
+    },
+  });
 }
 

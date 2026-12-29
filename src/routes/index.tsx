@@ -195,7 +195,7 @@ function OrganizerPanel({
   onLogout: () => void;
   onUnauthorized: () => void;
 }) {
-  const { data, setData, status, retry } = useCloudData({ onUnauthorized });
+  const { data, setData, deleteClient, status, retry } = useCloudData({ onUnauthorized });
   const [period, setPeriod] = useState("pendentes");
 
   if (!data) return <p className="px-4 py-16 text-center text-sm text-muted-foreground">{status === "error" ? "Não foi possível carregar os dados. Recarregue a página." : "Carregando…"}</p>;
@@ -243,7 +243,7 @@ function OrganizerPanel({
         {hasUndated && <Button type="button" size="sm" variant={period === "sem-data" ? "default" : "outline"} onClick={() => setPeriod("sem-data")}>Sem data</Button>}
       </nav>
       {!data.rounds.length && <p className="text-sm text-muted-foreground">Nenhum pedido cadastrado.</p>}
-      {data.rounds.map((round) => <RoundView key={round.id} data={data} setData={setData} roundId={round.id} period={period} onUnauthorized={onUnauthorized} />)}
+      {data.rounds.map((round) => <RoundView key={round.id} data={data} setData={setData} deleteClient={deleteClient} roundId={round.id} period={period} onUnauthorized={onUnauthorized} />)}
     </div>
   );
 }
@@ -296,12 +296,14 @@ function Products({ products, setProducts }: { products: Product[]; setProducts:
 function RoundView({
   data,
   setData,
+  deleteClient,
   roundId,
   period,
   onUnauthorized,
 }: {
   data: Data;
   setData: (d: Data) => void;
+  deleteClient: (roundId: string, clientId: string) => void;
   roundId: string;
   period: string;
   onUnauthorized: () => void;
@@ -424,7 +426,7 @@ function RoundView({
             {dayClients.map((c) => (
           <ClientCard key={c.id} requests={(reqs.data ?? []).filter((x) => x.client_id === c.id)} onRequestsChanged={() => void qc.invalidateQueries({ queryKey: ["extra-requests"] })} onUnauthorized={onUnauthorized} client={c} products={round.products} pix={round.pix ?? ""} mixFee={mixFee} taxPerUnit={taxPerUnit} onChange={updateClient}
             selected={selected.includes(c.id)} onSelect={(checked) => setSelected(checked ? [...selected, c.id] : selected.filter((id) => id !== c.id))}
-            onDelete={() => confirm(`Remover ${c.name}?`) && setClients((cs) => cs.filter((x) => x.id !== c.id))} />
+            onDelete={() => { if (confirm(`Excluir a ficha de ${c.name} e seus pedidos? Os dados de contato e links também serão removidos. Esta ação não pode ser desfeita.`)) deleteClient(roundId, c.id); }} />
             ))}
           </section>
         ))}
@@ -626,7 +628,7 @@ function ClientCard({ client: c, products, pix, mixFee, taxPerUnit, onChange, on
           {allDelivered ? "Desmarcar todos" : "Marcar todos entregues"}
         </button>
         <button className="text-xs text-primary hover:underline" onClick={() => setOpen(false)}>Fechar ficha</button>
-        <button title="Remover cliente" className="text-muted-foreground hover:text-destructive" onClick={onDelete}>✕</button>
+        <Button type="button" variant="destructive" size="sm" onClick={onDelete}>Excluir ficha</Button>
       </div>
 
       <div className="mb-2 flex flex-wrap items-center gap-3">

@@ -104,3 +104,20 @@ export const deleteOrganizerExtraRequest = createServerFn({ method: "POST" })
     await removeRequest(data.id);
     return { ok: true as const };
   });
+
+export function validateClientDeletion(data: { clientId: string }) {
+  if (!data || typeof data.clientId !== "string" || !data.clientId.trim() || data.clientId.length > 100) {
+    throw new Error("Identificador de cliente inválido.");
+  }
+  return data;
+}
+
+export const deleteOrganizerClientData = createServerFn({ method: "POST" })
+  .inputValidator(validateClientDeletion)
+  .handler(async ({ data }) => {
+    const { requireOrganizer, cleanupOrganizerClient } = await import("./organizer.server");
+    await requireOrganizer();
+    await cleanupOrganizerClient(data.clientId);
+    return { ok: true as const };
+  });
+
