@@ -30,14 +30,11 @@ describe("imposto por produto", () => {
   });
 });
 
-describe("taxa de mix por compra", () => {
-  it("1ª compra cobra R$ 17,50 e 2ª compra R$ 35 por unidade (M)", async () => {
-    const { seed, roundMixFee, migrateMixFees } = await import("@/lib/store");
-    const [first, second] = seed().rounds as [import("@/lib/store").Round, import("@/lib/store").Round];
-    expect(roundMixFee(first)).toBe(17.5);
-    expect(roundMixFee(second)).toBe(35);
-    const old = { rounds: [{ ...first, mixFee: undefined }, { ...second, mixFee: undefined }] };
-    expect(migrateMixFees(old).rounds.map(roundMixFee)).toEqual([17.5, 35]);
+describe("novo aplicativo", () => {
+  it("começa sem compras, clientes ou produtos", async () => {
+    const { seed, newRound } = await import("@/lib/store");
+    expect(seed()).toEqual({ rounds: [] });
+    expect(newRound("Compra")).toMatchObject({ products: [], clients: [], mixFee: 0 });
   });
 });
 
@@ -113,3 +110,4 @@ describe("mensagem de cobrança", () => {
     expect(m).not.toContain("Lote");
   });
 });
+
