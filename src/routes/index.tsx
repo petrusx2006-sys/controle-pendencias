@@ -386,6 +386,7 @@ function OrganizerPanel({
                 </DialogDescription>
               </DialogHeader>
               <WhatsappImport
+                rounds={data.rounds}
                 onSave={importClient}
                 onSaveName={addClient}
                 products={(data.rounds[0]?.products ?? []).filter((product) => !product.archived)}
