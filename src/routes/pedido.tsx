@@ -1,3 +1,4 @@
+import { brandMeta } from "@/lib/site-brand";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Shop } from "@/components/Shop";
@@ -5,14 +6,13 @@ import { loadCatalog, submitOrder } from "@/lib/shop.functions";
 
 export const Route = createFileRoute("/pedido")({
   head: () => ({
+    links: [{ rel: "manifest", href: "/pedido.webmanifest" }],
     meta: [
-      { title: "Monte seu pedido" },
-      { name: "description", content: "Consulte os produtos, monte seus boxes e envie o pedido." },
-      { property: "og:title", content: "Monte seu pedido" },
-      {
-        property: "og:description",
-        content: "Consulte os preços, escolha seus produtos e envie o pedido.",
-      },
+      ...brandMeta(
+        "Monte seu pedido · Controle Pendências",
+        "Consulte os preços, escolha seus produtos e envie o pedido.",
+      ),
+      { name: "apple-mobile-web-app-title", content: "Pedidos" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

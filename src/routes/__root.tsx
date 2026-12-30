@@ -1,3 +1,4 @@
+import { appName, appIcon, brandMeta } from "@/lib/site-brand";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -79,22 +80,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Compras Coletivas" },
-      { name: "description", content: "Controle interno de compras coletivas" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Compras Coletivas" },
-      { property: "og:description", content: "Controle interno de compras coletivas" },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
+      { name: "theme-color", content: "#003339" },
+      { name: "application-name", content: appName },
+      { name: "apple-mobile-web-app-title", content: "Pendências" },
+      ...brandMeta(appName, "Acompanhe pedidos, prazos e entregas."),
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", type: "image/png" },
+      { rel: "icon", href: "/favicon.png?v=pendencias-2", sizes: "64x64", type: "image/png" },
+      { rel: "icon", href: appIcon, sizes: "192x192", type: "image/png" },
+      {
+        rel: "apple-touch-icon",
+        href: "/apple-touch-icon.png?v=pendencias-2",
+        sizes: "180x180",
+        type: "image/png",
+      },
     ],
   }),
   shellComponent: RootShell,

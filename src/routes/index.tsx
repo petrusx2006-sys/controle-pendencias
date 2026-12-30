@@ -1,3 +1,4 @@
+import { appName, appIcon, brandMeta } from "@/lib/site-brand";
 import { ProductImageEditor } from "@/components/ProductImageEditor";
 import { OrderOverview, OrderRow } from "@/components/OrderOverview";
 import { orderStatus, overview, type OrderEntry } from "@/lib/order-overview";
@@ -25,7 +26,6 @@ import {
   CloudCheck,
   CloudAlert,
   Eye,
-  PackageCheck,
   PackageOpen,
   Paperclip,
   Pencil,
@@ -76,17 +76,10 @@ import {
 export const Route = createFileRoute("/")({
   loader: () => getOrganizerAccess(),
   head: () => ({
+    links: [{ rel: "manifest", href: "/pendencias.webmanifest" }],
     meta: [
-      { title: "Acesso do organizador" },
+      ...brandMeta(appName, "Acesso privado ao painel de pedidos e entregas."),
       { name: "robots", content: "noindex, nofollow" },
-      { name: "description", content: "Acesso privado ao painel de pedidos e entregas." },
-      { property: "og:title", content: "Controle Pendências" },
-      {
-        property: "og:description",
-        content: "Controle interno de produtos, pedidos, taxas e entregas.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Index,
@@ -209,7 +202,7 @@ function OrganizerGate({ onAuthenticated }: { onAuthenticated: () => Promise<voi
   return (
     <main className="cp-login">
       <div className="cp-login-brand">
-        <PackageCheck size={32} /> Controle Pendências
+        <img src={appIcon} width={44} height={44} className="rounded-xl" alt="" /> {appName}
       </div>
       <section className="cp-login-card">
         <div className="mb-5 flex flex-col items-center text-center">

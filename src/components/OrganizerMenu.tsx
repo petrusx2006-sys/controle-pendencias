@@ -6,7 +6,6 @@ import {
   UserPlus,
   Link2,
   Settings2,
-  PackageCheck,
   UserRound,
   LogOut,
 } from "lucide-react";
@@ -50,7 +49,7 @@ export function OrganizerMenu({
     <>
       <div className="cp-brand">
         <span>
-          <PackageCheck size={28} />
+          <img src="/pendencias-192.png" width={42} height={42} className="rounded-[13px]" alt="" />
         </span>
         {full && (
           <strong>

@@ -324,7 +324,13 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
       <header className="border-b bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-5">
           <h1 className="flex items-center gap-3 text-xl font-bold tracking-tight sm:text-2xl">
-            <Package className="size-7 text-teal-800" />
+            <img
+              src="/pendencias-192.png"
+              width={36}
+              height={36}
+              className="size-7 rounded-lg sm:size-9"
+              alt=""
+            />
             {checkout ? "Dados de entrega" : "Monte seu pedido"}
           </h1>
           {checkout ? (
