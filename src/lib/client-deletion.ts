@@ -4,6 +4,7 @@ type CleanupRepository = {
   readState: () => Promise<Data | null>;
   removeLinks: (id: string) => Promise<void>;
   removeRequests: (id: string) => Promise<void>;
+  removeReceipts: (id: string) => Promise<void>;
   removeContact: (id: string) => Promise<void>;
 };
 
@@ -17,4 +18,5 @@ export async function cleanupDeletedClient(id: string, repository: CleanupReposi
   await repository.removeLinks(id);
   await repository.removeRequests(id);
   await repository.removeContact(id);
+  await repository.removeReceipts(id);
 }

@@ -8,6 +8,7 @@ const repository = (data: Data | null) => ({
   readState: vi.fn().mockResolvedValue(data),
   removeLinks: vi.fn().mockResolvedValue(undefined),
   removeRequests: vi.fn().mockResolvedValue(undefined),
+  removeReceipts: vi.fn().mockResolvedValue(undefined),
   removeContact: vi.fn().mockResolvedValue(undefined),
 });
 
@@ -18,6 +19,7 @@ describe("exclusão da ficha", () => {
     expect(repo.removeLinks).toHaveBeenCalledWith("client-1");
     expect(repo.removeRequests).toHaveBeenCalledWith("client-1");
     expect(repo.removeContact).toHaveBeenCalledWith("client-1");
+    expect(repo.removeReceipts).toHaveBeenCalledWith("client-1");
   });
 
   it("não apaga contatos se a ficha ainda existir ou se o estado estiver ausente", async () => {
@@ -27,6 +29,7 @@ describe("exclusão da ficha", () => {
       expect(repo.removeLinks).not.toHaveBeenCalled();
       expect(repo.removeRequests).not.toHaveBeenCalled();
       expect(repo.removeContact).not.toHaveBeenCalled();
+      expect(repo.removeReceipts).not.toHaveBeenCalled();
     }
   });
 

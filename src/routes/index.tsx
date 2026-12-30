@@ -1,3 +1,4 @@
+import { Receipts } from "@/components/Receipts";
 import { OrderSettings } from "@/components/OrderSettings";
 import { rememberProductAliases } from "@/lib/product-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -426,7 +427,7 @@ export function RoundView({
             {dayClients.map(({ entry: { client, round, selectionKey } }) => (
           <ClientCard key={selectionKey} client={client} products={round.products} onChange={(changed) => updateClient(round.id, changed)}
             selected={selected.includes(selectionKey)} onSelect={(checked) => setSelected(checked ? [...selected, selectionKey] : selected.filter((id) => id !== selectionKey))}
-            onDelete={() => { if (confirm(`Excluir a ficha de ${client.name} e seus pedidos? Os dados de contato e links também serão removidos. Esta ação não pode ser desfeita.`)) deleteClient(round.id, client.id); }} />
+            onDelete={() => { if (confirm(`Excluir a ficha de ${client.name} e seus pedidos? Os dados de contato, links e comprovantes também serão removidos. Esta ação não pode ser desfeita.`)) deleteClient(round.id, client.id); }} />
             ))}
           </section>
         ))}
@@ -562,6 +563,7 @@ function ClientCard({ client: c, products, onChange, onDelete, selected, onSelec
         }}>{c.cancelled ? "Reativar pedido" : "Cancelar pedido"}</button>
         <label className="flex items-center gap-2 text-xs">Código de rastreio <input className={`${input} w-36`} value={c.trackingCode ?? ""} onChange={(e) => onChange({ ...c, trackingCode: e.target.value })} /></label>
       </div>
+      <Receipts clientId={c.id} />
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs">Data do pedido
           <input type="date" className={input} value={calendarDate ?? ""} onChange={(event) => {

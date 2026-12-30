@@ -146,6 +146,10 @@ export async function writeOrganizerContacts(contacts: Contact[]) {
 export async function cleanupOrganizerClient(id: string) {
   await cleanupDeletedClient(id, {
     readState: readOrganizerState,
+    async removeReceipts(clientId) {
+      const { deleteStoredReceipts } = await import("./receipt-storage.server");
+      await deleteStoredReceipts(clientId);
+    },
     async removeLinks(clientId) {
       const { error } = await supabaseAdmin.from("client_links").delete().eq("client_id", clientId);
       if (error) throw new Error("Não foi possível excluir os links do cliente.");
