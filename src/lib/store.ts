@@ -1,4 +1,5 @@
-export type Product = { id: string; name: string; price: number | null; boxPrice?: number | null; archived?: boolean; extra?: boolean };
+import type { ProductArt } from "./product-art";
+export type Product = { art?: ProductArt; id: string; name: string; price: number | null; boxPrice?: number | null; archived?: boolean; extra?: boolean };
 export type Sale = { kind: "box" | "mix" | "single"; group: number; name: string; cents: number };
 export type Item = { sale?: Sale; id: string; productId: string; qty: number; type?: "L" | "M"; delivered: boolean; extra?: boolean };
 export type ShippingOption = { id: string; name: string; price: number | null };

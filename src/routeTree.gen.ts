@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as PedidoRouteImport } from './routes/pedido'
 import { Route as CadastroIndexRouteImport } from './routes/cadastro.index'
 import { Route as CadastroTokenRouteImport } from './routes/cadastro.$token'
+import { Route as ApiPublicCatalogoFileRouteImport } from './routes/api/public/catalogo.$file'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const CadastroTokenRoute = CadastroTokenRouteImport.update({
   path: '/cadastro/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCatalogoFileRoute = ApiPublicCatalogoFileRouteImport.update({
+  id: '/api/public/catalogo/$file',
+  path: '/api/public/catalogo/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/pedido': typeof PedidoRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro/': typeof CadastroIndexRoute
+  '/api/public/catalogo/$file': typeof ApiPublicCatalogoFileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/pedido': typeof PedidoRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro': typeof CadastroIndexRoute
+  '/api/public/catalogo/$file': typeof ApiPublicCatalogoFileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,30 @@ export interface FileRoutesById {
   '/pedido': typeof PedidoRoute
   '/cadastro/$token': typeof CadastroTokenRoute
   '/cadastro/': typeof CadastroIndexRoute
+  '/api/public/catalogo/$file': typeof ApiPublicCatalogoFileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/pedido' | '/cadastro/$token' | '/cadastro/'
+  fullPaths:
+    | '/'
+    | '/pedido'
+    | '/cadastro/$token'
+    | '/cadastro/'
+    | '/api/public/catalogo/$file'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/pedido' | '/cadastro/$token' | '/cadastro'
-  id: '__root__' | '/' | '/pedido' | '/cadastro/$token' | '/cadastro/'
+  to:
+    | '/'
+    | '/pedido'
+    | '/cadastro/$token'
+    | '/cadastro'
+    | '/api/public/catalogo/$file'
+  id:
+    | '__root__'
+    | '/'
+    | '/pedido'
+    | '/cadastro/$token'
+    | '/cadastro/'
+    | '/api/public/catalogo/$file'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +92,7 @@ export interface RootRouteChildren {
   PedidoRoute: typeof PedidoRoute
   CadastroTokenRoute: typeof CadastroTokenRoute
   CadastroIndexRoute: typeof CadastroIndexRoute
+  ApiPublicCatalogoFileRoute: typeof ApiPublicCatalogoFileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +125,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CadastroTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/catalogo/$file': {
+      id: '/api/public/catalogo/$file'
+      path: '/api/public/catalogo/$file'
+      fullPath: '/api/public/catalogo/$file'
+      preLoaderRoute: typeof ApiPublicCatalogoFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +140,7 @@ const rootRouteChildren: RootRouteChildren = {
   PedidoRoute: PedidoRoute,
   CadastroTokenRoute: CadastroTokenRoute,
   CadastroIndexRoute: CadastroIndexRoute,
+  ApiPublicCatalogoFileRoute: ApiPublicCatalogoFileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

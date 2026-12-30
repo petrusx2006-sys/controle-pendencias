@@ -1,3 +1,4 @@
+import { ProductPicture } from "./ProductArt";
 import { useRef, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -54,19 +55,19 @@ const tabs = [
     kind: "box",
     name: "Box fechado",
     icon: Package,
-    hint: "Cada box contém 10 unidades de um único produto.",
+    hint: "10 unidades do mesmo produto por box.",
   },
   {
     kind: "mix",
     name: "Box Mix",
     icon: Layers,
-    hint: "Combine pelo menos dois produtos até somar 10 unidades. Sem taxa adicional.",
+    hint: "Misture ao menos 2 produtos, sem taxa adicional.",
   },
   {
     kind: "single",
     name: "Avulsos",
     icon: ShoppingBag,
-    hint: "Escolha a quantidade desejada. Estes itens não ocupam espaço nos boxes.",
+    hint: "Compre por unidade, sem montar um box.",
   },
 ] as const;
 const searchKey = (value: string) =>
@@ -123,6 +124,7 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
   const groupNumbers = groups.map((g) => ++numbers[g.kind]);
   const mixCost = mix.reduce((sum, r) => sum + r.qty * offers.get(r.id)!.unit!, 0);
   const mixNumber = groups.filter((g) => g.kind === "mix").length + 1;
+  const total = (order?.total ?? 0) + mixCost;
   function finishMix() {
     if (units !== 10) return;
     setGroups([...groups, { kind: "mix", rows: mix }]);
@@ -191,7 +193,7 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
     );
 
   const progress = (
-    <div className="rounded-xl bg-teal-50 p-3 text-teal-950">
+    <div className="cp-progress rounded-xl bg-teal-50 p-3 text-teal-950">
       <div className="flex items-center justify-between text-sm font-semibold">
         <span>Box Mix {mixNumber}</span>
         <span aria-live="polite">{units} de 10 unidades</span>
@@ -297,8 +299,8 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
         </div>
       )}
       <div className="flex justify-between border-t pt-4 text-lg font-semibold">
-        <span>Total</span>
-        <span>{formatMoney(order?.total ?? 0)}</span>
+        <span>{units ? "Total com Mix" : "Total"}</span>
+        <span>{formatMoney(total)}</span>
       </div>
       {!checkout && (
         <Button
@@ -320,7 +322,7 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
   return (
     <main className="cp-shop min-h-screen pb-28">
       <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-5">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-5">
           <h1 className="flex items-center gap-3 text-xl font-bold tracking-tight sm:text-2xl">
             <Package className="size-7 text-teal-800" />
             {checkout ? "Dados de entrega" : "Monte seu pedido"}
@@ -333,12 +335,12 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
           ) : (
             <a className="flex items-center gap-2 text-sm font-medium text-teal-800" href="#resumo">
               <ShoppingBag size={18} />
-              {formatMoney(order?.total ?? 0)}
+              {formatMoney(total)}
             </a>
           )}
         </div>
       </header>
-      <div className="mx-auto max-w-6xl px-4 pt-5">
+      <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-5 sm:pt-5">
         {!enabled && (
           <p role="status" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
             Catálogo disponível para consulta. A finalização dos pedidos está pausada.
@@ -346,8 +348,8 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
         )}
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_350px]">
           {!checkout ? (
-            <section id="catalogo" className="min-w-0 space-y-4">
-              <div className="grid grid-cols-3 gap-1 rounded-xl border bg-white p-1">
+            <section id="catalogo" data-mode={kind} className="min-w-0 space-y-3">
+              <div className="cp-modes grid grid-cols-3 gap-1 rounded-xl border bg-white p-1">
                 {tabs.map((t) => (
                   <button
                     key={t.kind}
@@ -366,7 +368,9 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
                   </button>
                 ))}
               </div>
-              <p className="text-sm text-slate-600">{tabs.find((t) => t.kind === kind)?.hint}</p>
+              <p className="text-center text-sm font-medium">
+                {tabs.find((t) => t.kind === kind)?.hint}
+              </p>
               {kind === "mix" && (
                 <div className="sticky top-0 z-10 bg-slate-50 py-1">{progress}</div>
               )}
@@ -380,8 +384,12 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <div className="cp-offers divide-y rounded-2xl border bg-white">
-                {!visible.length && <p className="p-5 text-sm">Nenhum produto encontrado.</p>}
+              <div className="cp-offers">
+                {!visible.length && (
+                  <p className="col-span-full rounded-xl border bg-white p-5 text-sm">
+                    Nenhum produto encontrado.
+                  </p>
+                )}
                 {visible.map((p) => {
                   const qty =
                     kind === "mix"
@@ -391,19 +399,15 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
                             ?.rows[0]?.qty ?? 0)
                         : groups.filter((g) => g.kind === "box" && g.rows[0]!.id === p.id).length;
                   return (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between gap-2 px-3 py-4 sm:px-5"
-                    >
-                      <div className="min-w-0">
-                        <h3 className="break-words text-sm font-semibold sm:text-base">{p.name}</h3>
-                        <p className="mt-1 text-sm font-medium text-teal-800">
-                          {formatMoney((kind === "box" ? p.box : p.unit)!)}{" "}
-                          <span className="text-xs font-normal text-slate-500">
-                            {kind === "box" ? "/ 10 unidades" : "/ unidade"}
-                          </span>
-                        </p>
+                    <article key={p.id} className="cp-offer" data-selected={qty > 0}>
+                      <div className="cp-picture">
+                        <ProductPicture product={p} kind={kind} />
                       </div>
+                      <h3>{p.name}</h3>
+                      <p>
+                        {formatMoney((kind === "box" ? p.box : p.unit)!)}{" "}
+                        <small>{kind === "box" ? "/ box" : "/ un."}</small>
+                      </p>
                       <Stepper
                         value={qty}
                         name={p.name}
@@ -421,7 +425,7 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
                           }
                         }}
                       />
-                    </div>
+                    </article>
                   );
                 })}
               </div>
@@ -483,11 +487,14 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
       {!checkout && (
         <a
           href="#resumo"
-          className="fixed inset-x-0 bottom-0 z-20 mx-auto flex items-center justify-between gap-2 bg-teal-900 px-5 py-4 text-sm font-semibold text-white shadow-lg lg:hidden"
+          className="cp-cart-bar fixed inset-x-0 bottom-0 z-20 mx-auto flex items-center justify-between gap-2 bg-teal-900 px-5 py-4 text-sm font-semibold text-white shadow-lg lg:hidden"
         >
-          <span>{units ? "Ver pedido · Mix " + units + "/10" : "Ver pedido"}</span>
           <span className="flex items-center gap-2">
-            {formatMoney(order?.total ?? 0)}
+            <ShoppingBag size={18} />
+            {units ? "Ver pedido · Mix " + units + "/10" : "Ver pedido"}
+          </span>
+          <span className="flex items-center gap-2">
+            {formatMoney(total)}
             <ArrowRight size={17} />
           </span>
         </a>
@@ -507,8 +514,20 @@ function Stepper({
   max?: number;
   change: (delta: number) => void;
 }) {
+  if (!value)
+    return (
+      <button
+        className="cp-add"
+        aria-label={"Adicionar " + name}
+        disabled={max <= 0}
+        onClick={() => change(1)}
+      >
+        <Plus size={18} />
+        Adicionar
+      </button>
+    );
   return (
-    <div className="flex shrink-0 items-center rounded-lg border bg-white text-teal-900">
+    <div className="cp-step flex shrink-0 items-center rounded-lg border bg-white text-teal-900">
       <Button
         size="icon"
         variant="ghost"
@@ -518,7 +537,9 @@ function Stepper({
       >
         <Minus />
       </Button>
-      <span className="min-w-6 text-center text-sm font-semibold tabular-nums">{value}</span>
+      <span aria-live="polite" className="min-w-6 text-center text-sm font-semibold tabular-nums">
+        {value}
+      </span>
       <Button
         size="icon"
         variant="ghost"

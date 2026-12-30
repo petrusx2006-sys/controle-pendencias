@@ -1,3 +1,4 @@
+import { publicArt } from "./product-art";
 import { z } from "zod";
 import { formatCep, formatCpf, formatPhone, isValidCpf, onlyDigits } from "./cpf";
 import { brl, type Product, type Sale } from "./store";
@@ -12,6 +13,7 @@ export function catalog(products: Product[]) {
   return products
     .filter((p) => !p.archived && p.name.trim())
     .map((p) => ({
+      ...publicArt(p.art),
       id: p.id,
       name: p.name.trim(),
       box: money(p.boxPrice),

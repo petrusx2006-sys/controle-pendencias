@@ -1,3 +1,4 @@
+import { ProductImageEditor } from "@/components/ProductImageEditor";
 import { OrderOverview, OrderRow } from "@/components/OrderOverview";
 import { orderStatus, overview, type OrderEntry } from "@/lib/order-overview";
 import { Receipts } from "@/components/Receipts";
@@ -427,7 +428,7 @@ function OrganizerPanel({
                 <div>
                   <h2 className="text-xl font-semibold">Tabela de produtos</h2>
                   <p className="text-sm text-muted-foreground">
-                    Cadastre produtos e preços para usar nos pedidos.
+                    Toque na miniatura para mudar a cor ou enviar uma imagem.
                   </p>
                 </div>
                 <Button type="button" variant="outline" onClick={() => setSection("orders")}>
@@ -536,11 +537,15 @@ function Products({
               .map((p) => (
                 <tr key={p.id} className="border-t border-border">
                   <td className="px-3 py-1.5">
-                    <input
-                      className={`${input} w-full border-transparent`}
-                      value={p.name}
-                      onChange={(e) => update(p.id, { name: e.target.value })}
-                    />
+                    <div className="flex items-center gap-2">
+                      <ProductImageEditor product={p} onSave={(art) => update(p.id, { art })} />
+                      <input
+                        aria-label="Nome cadastrado"
+                        className={`${input} min-w-0 w-full border-transparent`}
+                        value={p.name}
+                        onChange={(e) => update(p.id, { name: e.target.value })}
+                      />
+                    </div>
                   </td>
                   <td className="px-3 py-1.5">
                     <input

@@ -1,3 +1,4 @@
+import { removeUnusedImages } from "./product-images.server";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
@@ -54,7 +55,15 @@ export function preserveIncoming(local: Data, remote: Data, removed: string[]) {
 export async function savePanel(local: Data, removed: string[]) {
   for (let i = 0; i < 5; i++) {
     const { state, version } = await snapshot();
-    if (await commit(state ? preserveIncoming(local, state, removed) : local, version)) return;
+    const next = state ? preserveIncoming(local, state, removed) : local;
+    if (await commit(next, version)) {
+      // Somente depois de persistir o catálogo. A limpeza não deve repetir uma gravação concluída.
+      if (state)
+        await removeUnusedImages(state, next).catch(() =>
+          console.warn("Limpeza de miniaturas pendente."),
+        );
+      return;
+    }
   }
   throw new Error("A lista mudou. Tente salvar novamente.");
 }
