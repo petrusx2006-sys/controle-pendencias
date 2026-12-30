@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./dashboard.css";
 @import "@fontsource/cinzel/600.css";
 @import "@fontsource/cinzel/700.css";
 
@@ -73,25 +74,25 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --background: oklch(0.9735 0.0057 128.5);
+  --foreground: oklch(0.3275 0.0433 183.6);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.3275 0.0433 183.6);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
+  --popover-foreground: oklch(0.3275 0.0433 183.6);
+  --primary: oklch(0.4478 0.0755 184.9);
   --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
+  --secondary: oklch(0.9447 0.0143 169.2);
+  --secondary-foreground: oklch(0.3792 0.0570 181.3);
+  --muted: oklch(0.9462 0.0092 150.7);
+  --muted-foreground: oklch(0.4993 0.0309 169.2);
+  --accent: oklch(0.9335 0.0218 167.5);
+  --accent-foreground: oklch(0.3792 0.0570 181.3);
+  --destructive: oklch(0.5077 0.1563 24.6);
   --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --border: oklch(0.9129 0.0175 159.1);
+  --input: oklch(0.8696 0.0228 160.2);
+  --ring: oklch(0.4478 0.0755 184.9);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);

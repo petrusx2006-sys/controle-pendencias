@@ -171,7 +171,7 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
 
   if (receipt)
     return (
-      <main className="mx-auto max-w-lg space-y-5 px-6 py-16 text-center">
+      <main className="mx-auto mt-10 max-w-lg space-y-5 rounded-2xl border bg-white px-6 py-12 text-center shadow-sm">
         <CheckCircle2 className="mx-auto size-12 text-teal-700" />
         <h1 className="text-2xl font-bold">Pedido {receipt.code} recebido</h1>
         <p>
@@ -318,7 +318,7 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
     </section>
   );
   return (
-    <main className="min-h-screen bg-slate-50 pb-28 text-slate-950">
+    <main className="cp-shop min-h-screen pb-28">
       <header className="border-b bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-5">
           <h1 className="flex items-center gap-3 text-xl font-bold tracking-tight sm:text-2xl">
@@ -380,7 +380,7 @@ export function Shop({ products: loadedProducts, enabled, send, openWhatsApp }: 
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <div className="divide-y rounded-2xl border bg-white">
+              <div className="cp-offers divide-y rounded-2xl border bg-white">
                 {!visible.length && <p className="p-5 text-sm">Nenhum produto encontrado.</p>}
                 {visible.map((p) => {
                   const qty =

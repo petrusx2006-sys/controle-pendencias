@@ -1,27 +1,132 @@
 import { useState } from "react";
-import { ClipboardList, Menu, Package, UserPlus, Store, Settings } from "lucide-react";
+import {
+  ClipboardList,
+  PanelLeft,
+  Boxes,
+  UserPlus,
+  Link2,
+  Settings2,
+  PackageCheck,
+  UserRound,
+  LogOut,
+} from "lucide-react";
+import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
 
-export function OrganizerMenu({ onOrders, onAddClient, onProducts, onShop, onSettings }: {
-  onOrders: () => void; onAddClient: () => void; onProducts: () => void; onShop?: () => void; onSettings?: () => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
+type Props = {
+  onOrders: () => void;
+  onAddClient: () => void;
+  onProducts: () => void;
+  onShop?: () => void;
+  onSettings?: () => void;
+  section?: string;
+  count?: number;
+  onLogout?: () => void;
+  loggingOut?: boolean;
+};
+
+export function OrganizerMenu({
+  onOrders,
+  onAddClient,
+  onProducts,
+  onShop,
+  onSettings,
+  section = "orders",
+  count,
+  onLogout,
+  loggingOut,
+}: Props) {
+  const [expanded, setExpanded] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(min-width: 1150px)").matches,
+  );
+  const [mobile, setMobile] = useState(false);
   const entries = [
-    { label: "Pedidos", icon: ClipboardList, action: onOrders },
-    { label: "Adicionar clientes", icon: UserPlus, action: onAddClient },
-    { label: "Tabela de produtos", icon: Package, action: onProducts },
-    { label: "Pedidos pelo link", icon: Store, action: onShop ?? onOrders },
-    { label: "Configurações", icon: Settings, action: onSettings ?? onOrders },
+    { id: "orders", label: "Pedidos", icon: ClipboardList, action: onOrders },
+    { id: "add", label: "Adicionar clientes", icon: UserPlus, action: onAddClient },
+    { id: "products", label: "Tabela de produtos", icon: Boxes, action: onProducts },
+    { id: "shop", label: "Pedidos pelo link", icon: Link2, action: onShop ?? onOrders },
+    { id: "settings", label: "Configurações", icon: Settings2, action: onSettings ?? onOrders },
   ];
-  return (
-    <aside className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] ${expanded ? "w-48 sm:w-56" : "w-14"}`}>
-      <button type="button" className="flex h-14 items-center gap-3 px-4 hover:bg-sidebar-accent" aria-label={expanded ? "Recolher menu" : "Expandir menu"} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        <Menu className="size-5 shrink-0" aria-hidden="true" />{expanded && <span className="font-semibold">Menu</span>}
-      </button>
-      <nav aria-label="Menu lateral" className="space-y-1 px-1">
-        {entries.map(({ label, icon: Icon, action }) => <button key={label} type="button" title={label} aria-label={label} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-sidebar-accent" onClick={() => { action(); setExpanded(false); }}>
-          <Icon className="size-5 shrink-0" aria-hidden="true" />{expanded && <span>{label}</span>}
-        </button>)}
+  const contents = (full: boolean) => (
+    <>
+      <div className="cp-brand">
+        <span>
+          <PackageCheck size={28} />
+        </span>
+        {full && (
+          <strong>
+            Controle
+            <br />
+            Pendências
+          </strong>
+        )}
+      </div>
+      <nav aria-label="Menu lateral">
+        {full && <small>Organização</small>}
+        {entries.map(({ id, label, icon: Icon, action }) => (
+          <div key={id}>
+            {id === "settings" && full && <small>Sistema</small>}
+            <button
+              aria-label={label}
+              title={label}
+              aria-current={section === id ? "page" : undefined}
+              onClick={() => {
+                setMobile(false);
+                if (!window.matchMedia("(min-width: 1150px)").matches) setExpanded(false);
+                action();
+              }}
+            >
+              <Icon size={19} />
+              {full && (
+                <>
+                  {id === "products" ? "Produtos" : id === "add" ? "Adicionar cliente" : label}
+                  {id === "orders" && count != null && <b>{count}</b>}
+                </>
+              )}
+            </button>
+          </div>
+        ))}
       </nav>
-    </aside>
+      <footer>
+        {full && (
+          <>
+            <UserRound size={19} />
+            <div>
+              Organizador<span>Administrador</span>
+            </div>
+          </>
+        )}
+        <button title="Sair" aria-label="Sair" disabled={loggingOut} onClick={onLogout}>
+          <LogOut size={18} />
+        </button>
+      </footer>
+    </>
+  );
+  return (
+    <>
+      <aside className="cp-nav" data-expanded={expanded}>
+        <button
+          className="cp-toggle"
+          aria-expanded={expanded}
+          aria-label={expanded ? "Recolher menu" : "Expandir menu"}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <PanelLeft size={20} />
+        </button>
+        <div className="cp-nav-inner">{contents(expanded)}</div>
+      </aside>
+      <Sheet open={mobile} onOpenChange={setMobile}>
+        <button
+          className="cp-mobile-toggle"
+          aria-label="Abrir menu"
+          onClick={() => setMobile(true)}
+        >
+          <PanelLeft size={21} />
+        </button>
+        <SheetContent side="left" className="cp-drawer" aria-describedby={undefined}>
+          <SheetTitle className="sr-only">Menu do organizador</SheetTitle>
+          <div className="cp-nav-inner">{contents(true)}</div>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
