@@ -88,11 +88,12 @@ function Amount({ onChange, disabled }: { onChange: (value: number) => void; dis
     setAmount("");
   };
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex w-full min-w-0 items-center gap-1">
       <Button
         type="button"
         variant="outline"
         size="icon"
+        className="h-9 w-9 shrink-0"
         aria-label="Retirar do estoque"
         disabled={disabled}
         onClick={() => apply(-1)}
@@ -107,12 +108,13 @@ function Amount({ onChange, disabled }: { onChange: (value: number) => void; dis
         placeholder="1"
         value={amount}
         onChange={(e) => setAmount(e.target.value)}
-        className="w-24 text-center"
+        className="h-9 min-w-0 flex-1 px-1 text-center"
       />
       <Button
         type="button"
         variant="outline"
         size="icon"
+        className="h-9 w-9 shrink-0"
         aria-label="Adicionar ao estoque"
         disabled={disabled}
         onClick={() => apply(1)}
@@ -159,12 +161,18 @@ export function InventoryPanel({ products }: { products: Product[] }) {
         <p>Carregando estoque…</p>
       ) : (
         <>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
             {filtered.map((p) => (
-              <article key={p.id} className="space-y-3 rounded-xl border bg-card p-4">
-                <h3 className="font-semibold">{p.name}</h3>
-                <p className="text-sm">
-                  Disponível <strong className="text-lg">{inventory.balances[p.id] ?? 0}</strong>{" "}
+              <article
+                key={p.id}
+                className="flex min-w-0 flex-col rounded-xl border bg-card p-2.5 shadow-sm"
+              >
+                <h3 className="min-h-10 break-words text-sm font-semibold leading-5">{p.name}</h3>
+                <p className="mb-2 mt-auto pt-1 text-xs text-muted-foreground">
+                  Disponível{" "}
+                  <strong className="text-base text-foreground">
+                    {inventory.balances[p.id] ?? 0}
+                  </strong>{" "}
                   unidades
                 </p>
                 <Amount
