@@ -45,3 +45,21 @@ describe("lista de pendentes", () => {
     ]);
   });
 });
+
+it("abre contato pelo WhatsApp sem gerar link ou cobrança", () => {
+  const call = vi.spyOn(window, "open").mockImplementation(() => null);
+  const customer = { ...client("a", "Ana", "2026-12-20"), telefone: "11987654321" };
+  const sample: Data = { rounds: [{ id: "r", name: "Pedidos", products: [], clients: [customer] }] };
+  render(<RoundView data={sample} setData={vi.fn()} deleteClient={vi.fn()} period="pendentes" />);
+  fireEvent.click(screen.getByRole("button", { name: /Ana/ }));
+  fireEvent.click(screen.getByRole("button", { name: "WhatsApp" }));
+  const url = new URL(call.mock.calls[0]![0] as string);
+  expect(url.origin + url.pathname).toBe("https://wa.me/5511987654321");
+  expect(url.searchParams.get("text")).toContain("organização China de Verdade");
+  expect(url.searchParams.get("text")).toContain("sobre o seu pedido");
+  expect(url.searchParams.get("text")).not.toContain("http");
+  fireEvent.click(screen.getByRole("button", { name: "Pagamento e comprovantes" }));
+  expect(screen.queryByText("Cobrar no WhatsApp")).toBeNull();
+  expect(screen.getByText("Copiar link do cliente")).toBeInTheDocument();
+  call.mockRestore();
+});

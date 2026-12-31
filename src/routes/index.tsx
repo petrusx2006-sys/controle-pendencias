@@ -72,7 +72,6 @@ import {
   type Client,
   type Data,
   type Product,
-  chargeMessage,
 } from "@/lib/store";
 
 export const Route = createFileRoute("/")({
@@ -1094,33 +1093,16 @@ function ClientCard({
     }
     setTimeout(() => setLinkMsg(""), 2500);
   };
-  // Abre a conversa no WhatsApp já com a mensagem e o link pessoal da ficha.
-  const openWhatsApp = async () => {
+  // Abre uma conversa sem enviar mensagem automaticamente.
+  const openWhatsApp = () => {
     const digits = onlyDigits(c.telefone ?? "");
     if (digits.length < 10) {
       setLinkMsg("Preencha o telefone com DDD");
       return void setTimeout(() => setLinkMsg(""), 3000);
     }
-    setLinkMsg("Gerando…");
-    const token = await issueLink({ data: { clientId: c.id } }).catch(() => null);
-    if (!token) {
-      setLinkMsg("Aguarde salvar e tente de novo");
-      return void setTimeout(() => setLinkMsg(""), 3000);
-    }
-    const phone = digits.startsWith("55") ? digits : `55${digits}`;
-    const msg = `Olá, ${c.name}! Aqui é da organização do pedido. Por favor, acesse o seu link para preencher o nome completo e o endereço de entrega e conferir os produtos do seu pedido: ${clientLink(token)}`;
+    const phone = digits.startsWith("55") && digits.length > 11 ? digits : `55${digits}`;
+    const msg = `Olá, ${c.name}! Aqui é da organização China de Verdade. Precisamos falar com você sobre o seu pedido. Quando puder, entre em contato conosco, por favor.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
-    setLinkMsg("");
-  };
-  const openCharge = () => {
-    const digits = onlyDigits(c.telefone ?? "");
-    if (digits.length < 10) return;
-    const phone = digits.startsWith("55") ? digits : `55${digits}`;
-    window.open(
-      `https://wa.me/${phone}?text=${encodeURIComponent(chargeMessage(c, products))}`,
-      "_blank",
-      "noopener",
-    );
   };
   const allDelivered = c.items.length > 0 && c.items.every((i) => i.delivered);
   const deliveredCount = c.items.filter((i) => i.delivered).length;
@@ -1161,19 +1143,51 @@ function ClientCard({
 
           <div className="cp-fields">
             <div>
-              <strong>Dados do cliente</strong>
-              <span>Contato e endereço</span>
+              <strong>
+                <Eye size={16} /> Dados do cliente
+              </strong>
+              <span>{c.nome_completo || c.name}</span>
+              <span>{c.telefone || "Telefone não informado"}</span>
               <button aria-expanded={showAddr} onClick={() => toggleDetail("data")}>
                 <Eye size={15} />
                 {showAddr ? "Ocultar dados" : "Mostrar dados"}
               </button>
             </div>
             <div>
-              <strong>Produtos do pedido</strong>
+              <strong>
+                <PackageOpen size={16} /> Produtos do pedido
+              </strong>
               <span>
                 {count} {count === 1 ? "unidade" : "unidades"} · {deliveredCount} de{" "}
                 {c.items.length} {c.items.length === 1 ? "item entregue" : "itens entregues"}
               </span>
+              <ul className="cp-item-preview">
+                {c.items.slice(0, 4).map((item) => (
+                  <li key={item.id}>
+                    <span>
+                      {item.qty} ×{" "}
+                      {item.sale?.name ??
+                        products.find((p) => p.id === item.productId)?.name ??
+                        "Produto removido"}
+                    </span>
+                    <span>
+                      {lineTotal(
+                        item,
+                        products.find((p) => p.id === item.productId),
+                      ) == null
+                        ? "A definir"
+                        : brl(
+                            lineTotal(
+                              item,
+                              products.find((p) => p.id === item.productId),
+                            )!,
+                          )}
+                    </span>
+                  </li>
+                ))}
+                {c.items.length > 4 && <li>Mais {c.items.length - 4} item(ns)</li>}
+                {!c.items.length && <li>Nenhum produto adicionado</li>}
+              </ul>
               <button aria-expanded={detail === "items"} onClick={() => toggleDetail("items")}>
                 <PackageOpen size={15} />
                 {detail === "items" ? "Ocultar itens" : "Conferir itens"}
@@ -1181,8 +1195,9 @@ function ClientCard({
             </div>
             <div>
               <strong>
-                Pagamento {c.paymentStatus === "confirmed" ? "confirmado" : "pendente"}
+                <Paperclip size={16} /> Pagamento e entrega
               </strong>
+              <span>Pagamento {c.paymentStatus === "confirmed" ? "confirmado" : "pendente"}</span>
               <span>
                 {c.paymentMethod || "Forma a definir"} ·{" "}
                 {t.pendentes ? "Valor parcial" : brl(t.total)}
@@ -1195,10 +1210,10 @@ function ClientCard({
           </div>
           <div className="cp-actions">
             <button
-              title="Abrir conversa no WhatsApp com a mensagem e o link da ficha"
+              title="Entrar em contato com o cliente pelo WhatsApp"
               className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60"
-              disabled={busyLink || onlyDigits(c.telefone ?? "").length < 10}
-              onClick={() => void openWhatsApp()}
+              disabled={onlyDigits(c.telefone ?? "").length < 10}
+              onClick={openWhatsApp}
             >
               <MessageCircle className="h-3.5 w-3.5" />
               WhatsApp
@@ -1330,16 +1345,6 @@ function ClientCard({
                 >
                   {c.paymentStatus === "confirmed" ? "Desfazer confirmação" : "Confirmar pagamento"}
                 </button>
-                <button
-                  title="Enviar cobrança (pedido e total) pelo WhatsApp"
-                  className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60"
-                  disabled={onlyDigits(c.telefone ?? "").length < 10}
-                  onClick={openCharge}
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  Cobrar no WhatsApp
-                </button>
-
                 <label className="flex flex-col gap-1 text-xs">
                   Forma de pagamento
                   <input

@@ -110,7 +110,13 @@ export function OrderRow({
           )}
         </span>
       </button>
-      <span className="cp-date">{dateLabel}</span>
+      <span className="cp-date">
+        <span>Pedido </span>
+        {dateLabel}
+        {entry.deadline && (
+          <small>Prazo {entry.deadline.dueDate.split("-").reverse().join("/")}</small>
+        )}
+      </span>
       <span
         className={"cp-pill " + tone}
         title={
