@@ -241,3 +241,37 @@ it("impede marcar manualmente como entregue um item parcialmente liberado", asyn
   await savePanel(edited, [], changeSet(state, edited, []), "Ana");
   expect(state.rounds[0]!.clients[0]!.items[0]!.delivered).toBe(false);
 });
+
+it("guarda a limpeza da ficha e remove dados do cliente do estoque sem mudar o saldo", async () => {
+  state.rounds[0]!.clients = [
+    { id: "c", name: "Cliente", items: [{ id: "i", productId: "a", qty: 2, delivered: false }] },
+  ];
+  state.inventory = {
+    balances: { a: 5 },
+    releases: { c: { i: 1 } },
+    movements: [
+      {
+        id: "m",
+        at: "2026-01-01",
+        author: "Ana",
+        productId: "a",
+        productName: "Azul",
+        delta: -1,
+        kind: "release",
+        clientId: "c",
+        clientName: "Cliente",
+      },
+    ],
+    operations: [],
+  };
+  const before = structuredClone(state);
+  const local = structuredClone(state);
+  local.rounds[0]!.clients = [];
+  const result = await savePanel(local, ["c"], changeSet(before, local, ["c"]), "Ana");
+  expect(result.conflict).toBe(false);
+  expect(state.rounds[0]!.clients).toEqual([]);
+  expect(state.pendingClientCleanup).toEqual(["c"]);
+  expect(state.inventory?.balances["a"]).toBe(5);
+  expect(state.inventory?.releases["c"]).toBeUndefined();
+  expect(state.inventory?.movements).toEqual([]);
+});

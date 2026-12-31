@@ -35,7 +35,7 @@ export function withoutHistory(client: Client) {
   return fields;
 }
 function settings(data: Data) {
-  const { inventory: _inventory, ...rest } = data;
+  const { inventory: _inventory, pendingClientCleanup: _pendingClientCleanup, ...rest } = data;
   return { ...rest, rounds: data.rounds.map(({ clients: _clients, ...rest }) => rest) };
 }
 

@@ -231,6 +231,7 @@ export function useCloudData(options?: { username?: string; onUnauthorized?: () 
         const savedState = await fetchStateRef.current();
         const rows = await fetchContactsRef.current();
         if (cancelled) return;
+        for (const id of savedState?.pendingClientCleanup ?? []) pendingDeletions.current.add(id);
         for (const r of rows) {
           savedContacts.current[r.client_id] = contactKey(r);
           if (r.updated_at) contactVersions.current.set(r.client_id, r.updated_at);
@@ -247,7 +248,7 @@ export function useCloudData(options?: { username?: string; onUnauthorized?: () 
         latest.current = merged;
         if (!first) savedBlob.current = JSON.stringify(splitContacts(merged).blob);
         setDataState(merged);
-        if (first) {
+        if (first || pendingDeletions.current.size) {
           dirty.current = true;
           await flush();
         } else setStatus("saved");

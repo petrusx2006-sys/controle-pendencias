@@ -84,6 +84,7 @@ export type Inventory = {
   operations: string[];
 };
 export type Data = {
+  pendingClientCleanup?: string[];
   inventory?: Inventory;
   rounds: Round[];
   orderPhone?: string;

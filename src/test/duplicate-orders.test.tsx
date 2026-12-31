@@ -159,3 +159,13 @@ it("prioriza pedidos com os mesmos itens em qualquer ordem e soma linhas repetid
     ])[0]?.sameItems,
   ).toBe(false);
 });
+
+it("deixa cadastrar novamente após remover a ficha, mas continua alertando se outra ficha coincidir", () => {
+  const draft = {
+    name: client.name,
+    cpf: client.cpf!,
+    items: [{ name: "Produto A 10mg", quantity: 2, productId: "p", source: "" }],
+  };
+  expect(findPreviousOrders(draft, [{ ...round, clients: [] }])).toEqual([]);
+  expect(findPreviousOrders(draft, [{ ...round, clients: [client] }])).toHaveLength(1);
+});

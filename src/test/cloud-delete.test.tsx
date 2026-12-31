@@ -123,3 +123,18 @@ it("mostra a autoria confirmada de alteração apenas no endereço e não envia 
   expect(payload.rounds[0].clients[0]).not.toHaveProperty("history");
   expect(JSON.stringify(payload)).not.toContain("Rua Teste");
 });
+
+it("retoma a limpeza pendente ao reabrir o painel depois de falha ou fechamento", async () => {
+  api.getOrganizerState.mockResolvedValueOnce({
+    rounds: [{ id: "r1", name: "Pedidos", products: [], clients: [] }],
+    pendingClientCleanup: ["apagado"],
+  });
+  api.getOrganizerContacts.mockResolvedValueOnce([]);
+  api.saveOrganizerState.mockResolvedValue({ conflict: false, updates: [] });
+  api.deleteOrganizerClientData.mockResolvedValue({ ok: true });
+  const { result } = renderHook(() => useCloudData({ username: "ana" }));
+  await waitFor(() =>
+    expect(api.deleteOrganizerClientData).toHaveBeenCalledWith({ data: { clientId: "apagado" } }),
+  );
+  await waitFor(() => expect(result.current.status).toBe("saved"));
+});

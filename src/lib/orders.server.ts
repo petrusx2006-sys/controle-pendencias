@@ -103,8 +103,21 @@ export async function savePanel(
     }
     const next = structuredClone(changes.settings || !state ? local : state);
     // O estoque é atualizado apenas pelo servidor, nunca pela cópia de uma aba.
-    if (state?.inventory) next.inventory = state.inventory;
+    if (state?.inventory) next.inventory = structuredClone(state.inventory);
     else delete next.inventory;
+    // A fila sobrevive à saída do navegador e a falhas na limpeza dos anexos.
+    const pending = new Set(state?.pendingClientCleanup ?? []);
+    for (const id of deleted)
+      if (edits.has(id)) {
+        pending.add(id);
+        if (next.inventory) {
+          delete next.inventory.releases[id];
+          next.inventory.movements = next.inventory.movements.filter(
+            (movement) => movement.clientId !== id,
+          );
+        }
+      }
+    next.pendingClientCleanup = [...pending];
     // Mesmo ao editar a tabela de produtos, começar com as fichas atuais do banco.
     for (const round of state?.rounds ?? []) {
       if (!next.rounds.some((r) => r.id === round.id)) next.rounds.push(round);
@@ -153,6 +166,20 @@ export async function savePanel(
     }
   }
   throw new Error("A lista mudou. Tente salvar novamente.");
+}
+
+// Remove a fila apenas quando os dados separados e anexos já foram apagados.
+export async function finishClientCleanup(id: string) {
+  for (let i = 0; i < 5; i++) {
+    const { state, version } = await snapshot();
+    if (!state) throw new Error("Não foi possível confirmar a exclusão.");
+    if (state.rounds.some((r) => r.clients.some((c) => c.id === id)))
+      throw new Error("A ficha voltou a existir.");
+    if (!(state.pendingClientCleanup ?? []).includes(id)) return;
+    state.pendingClientCleanup = state.pendingClientCleanup!.filter((clientId) => clientId !== id);
+    if (await commit(state, version)) return;
+  }
+  throw new Error("Não foi possível finalizar a exclusão. Tente novamente.");
 }
 
 // Contatos e anexos são salvos separadamente. Registrar só a operação concluída.

@@ -5,7 +5,7 @@ import { identity, memberSchema, type PasswordChange } from "./account";
 import { allowAttempt } from "./limits.server";
 import { setResponseHeader, useSession as getServerSession } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { savePanel, recordActivity } from "./orders.server";
+import { savePanel, recordActivity, finishClientCleanup } from "./orders.server";
 import type { Contact, ContactRow, Data } from "./store";
 import { cleanupDeletedClient } from "./client-deletion";
 
@@ -222,4 +222,5 @@ export async function cleanupOrganizerClient(id: string) {
       if (error) throw new Error("Não foi possível excluir os contatos do cliente.");
     },
   });
+  await finishClientCleanup(id);
 }
