@@ -52,7 +52,6 @@ import { Label } from "@/components/ui/label";
 import { Settings } from "@/components/Settings";
 import {
   getOrganizerAccess,
-  getPersonalLink,
   revokePersonalLink,
   loginOrganizer,
   logoutOrganizer,
@@ -93,9 +92,6 @@ const btn =
 const btnGhost = "rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted";
 
 const toNum = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
-
-// Links de clientes pertencem à mesma instalação que os criou.
-const clientLink = (token: string) => `${window.location.origin}/cadastro/${token}`;
 
 const STATUS_TEXT: Record<string, string> = {
   loading: "Carregando…",
@@ -1057,16 +1053,10 @@ function ClientCard({
       setCepMsg("Não foi possível buscar o CEP agora.");
     }
   };
-  const issueLink = useServerFn(getPersonalLink);
   const revokeLink = useServerFn(revokePersonalLink);
-  const busyLink = linkMsg === "Gerando…" || linkMsg === "Revogando…";
+  const busyLink = linkMsg === "Revogando…";
   const revoke = async () => {
-    if (
-      !confirm(
-        "Revogar o link pessoal desta ficha? O link antigo deixará de funcionar. Você poderá copiar um novo depois.",
-      )
-    )
-      return;
+    if (!confirm("Revogar o link pessoal antigo desta ficha? Ele deixará de funcionar.")) return;
     setLinkMsg("Revogando…");
     try {
       await revokeLink({ data: { clientId: c.id } });
@@ -1075,23 +1065,6 @@ function ClientCard({
       setLinkMsg("Erro ao revogar o link");
     }
     setTimeout(() => setLinkMsg(""), 3000);
-  };
-  const copyLink = async () => {
-    setLinkMsg("Gerando…");
-    const token = await issueLink({ data: { clientId: c.id } }).catch(() => null);
-    if (!token) {
-      setLinkMsg("Aguarde salvar e tente de novo");
-      return void setTimeout(() => setLinkMsg(""), 3000);
-    }
-    const link = clientLink(token);
-    try {
-      await navigator.clipboard.writeText(link);
-      setLinkMsg("Link copiado!");
-    } catch {
-      prompt(`Copie o link de ${c.name}:`, link);
-      setLinkMsg("");
-    }
-    setTimeout(() => setLinkMsg(""), 2500);
   };
   // Abre uma conversa sem enviar mensagem automaticamente.
   const openWhatsApp = () => {
@@ -1487,15 +1460,6 @@ function ClientCard({
               <MessageCircle className="h-3.5 w-3.5" />
               WhatsApp
             </button>
-            <button
-              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-60"
-              disabled={busyLink}
-              onClick={() => void copyLink()}
-            >
-              <Link2 className="h-3.5 w-3.5" />
-              {linkMsg || "Copiar link do cliente"}
-            </button>
-
             <span className="flex-1" />
             <button aria-expanded={detail === "edit"} onClick={() => toggleDetail("edit")}>
               <Pencil size={15} />
@@ -1585,6 +1549,11 @@ function ClientCard({
               >
                 Revogar link pessoal
               </button>
+              {linkMsg && (
+                <span role="status" className="text-xs">
+                  {linkMsg}
+                </span>
+              )}
 
               <Button type="button" variant="destructive" size="sm" onClick={onDelete}>
                 Excluir ficha

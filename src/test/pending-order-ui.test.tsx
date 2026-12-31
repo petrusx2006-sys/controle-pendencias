@@ -85,7 +85,7 @@ it("abre contato pelo WhatsApp sem gerar link ou cobrança", () => {
   expect(url.searchParams.get("text")).not.toContain("http");
   fireEvent.click(screen.getByRole("button", { name: "Pagamento e comprovantes" }));
   expect(screen.queryByText("Cobrar no WhatsApp")).toBeNull();
-  expect(screen.getByText("Copiar link do cliente")).toBeInTheDocument();
+  expect(screen.queryByText("Copiar link do cliente")).not.toBeInTheDocument();
   call.mockRestore();
 });
 
