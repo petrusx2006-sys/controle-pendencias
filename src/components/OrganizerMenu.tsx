@@ -1,3 +1,4 @@
+import type { Identity } from "@/lib/account";
 import { useState } from "react";
 import {
   ClipboardList,
@@ -12,6 +13,7 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
 
 type Props = {
+  user?: Identity;
   onOrders: () => void;
   onAddClient: () => void;
   onProducts: () => void;
@@ -24,6 +26,7 @@ type Props = {
 };
 
 export function OrganizerMenu({
+  user,
   onOrders,
   onAddClient,
   onProducts,
@@ -89,8 +92,9 @@ export function OrganizerMenu({
         {full && (
           <>
             <UserRound size={19} />
-            <div>
-              Organizador<span>Administrador</span>
+            <div className="min-w-0 truncate" title={user?.name}>
+              {user?.name ?? "Organizador"}
+              <span>{user && !user.admin ? "Equipe" : "Administrador"}</span>
             </div>
           </>
         )}

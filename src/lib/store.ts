@@ -1,9 +1,27 @@
+import type { OrderEvent } from "./order-history";
 import type { ProductArt } from "./product-art";
-export type Product = { art?: ProductArt; id: string; name: string; price: number | null; boxPrice?: number | null; archived?: boolean; extra?: boolean };
+export type Product = {
+  art?: ProductArt;
+  id: string;
+  name: string;
+  price: number | null;
+  boxPrice?: number | null;
+  archived?: boolean;
+  extra?: boolean;
+};
 export type Sale = { kind: "box" | "mix" | "single"; group: number; name: string; cents: number };
-export type Item = { sale?: Sale; id: string; productId: string; qty: number; type?: "L" | "M"; delivered: boolean; extra?: boolean };
+export type Item = {
+  sale?: Sale;
+  id: string;
+  productId: string;
+  qty: number;
+  type?: "L" | "M";
+  delivered: boolean;
+  extra?: boolean;
+};
 export type ShippingOption = { id: string; name: string; price: number | null };
 export type Client = {
+  history?: OrderEvent[];
   online?: { requestId: string; fingerprint: string; code: string; unread: boolean };
   id: string;
   name: string;
@@ -36,8 +54,22 @@ export type Client = {
   // Quando o próprio cliente enviou os dados pelo link geral (só na tela, não fica nos pedidos).
   enviadoEm?: string | undefined;
 };
-export type Round = { id: string; name: string; products: Product[]; clients: Client[]; mixFee?: number | undefined; taxPerUnit?: number | undefined; pix?: string | undefined; extrasOpen?: boolean | undefined };
-export type Data = { rounds: Round[]; orderPhone?: string; importedRounds?: string[]; productAliases?: Record<string, { productId: string; productName: string }> };
+export type Round = {
+  id: string;
+  name: string;
+  products: Product[];
+  clients: Client[];
+  mixFee?: number | undefined;
+  taxPerUnit?: number | undefined;
+  pix?: string | undefined;
+  extrasOpen?: boolean | undefined;
+};
+export type Data = {
+  rounds: Round[];
+  orderPhone?: string;
+  importedRounds?: string[];
+  productAliases?: Record<string, { productId: string; productName: string }>;
+};
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -55,7 +87,8 @@ export function seed(): Data {
 
 // O preço do box fechado vale para dez unidades, inclusive se houver arredondamento.
 export function lineTotal(item: Item, product?: Product) {
-  if (item.sale) return Math.round(item.sale.cents * item.qty / (item.sale.kind === "box" ? 10 : 1)) / 100;
+  if (item.sale)
+    return Math.round((item.sale.cents * item.qty) / (item.sale.kind === "box" ? 10 : 1)) / 100;
   return product?.price == null ? null : product.price * item.qty;
 }
 
@@ -81,9 +114,14 @@ export function chargeMessage(c: Client, products: Product[]) {
     return `• ${item.qty} × ${item.sale?.name ?? product?.name ?? "Produto"}`;
   });
   return [
-    `Olá, ${c.name}! Aqui é da organização do pedido.`, "", "Resumo do seu pedido:", ...lines, "",
+    `Olá, ${c.name}! Aqui é da organização do pedido.`,
+    "",
+    "Resumo do seu pedido:",
+    ...lines,
+    "",
     t.pendentes ? "Há produtos com preço a definir." : `Total: ${brl(t.total)}`,
-    "", "Por favor, envie o comprovante após o pagamento. Obrigado!",
+    "",
+    "Por favor, envie o comprovante após o pagamento. Obrigado!",
   ].join("\n");
 }
 
@@ -92,10 +130,20 @@ export const LEGACY_KEY = "compras-coletivas-v3";
 
 // CPF e endereço ficam numa tabela própria, separada dos pedidos, para que o
 // formulário público possa gravar só esses campos.
-export const CONTACT_FIELDS = ["nome_completo", "cpf", "rua", "numero", "bairro", "complemento", "cidade", "estado", "cep"] as const;
+export const CONTACT_FIELDS = [
+  "nome_completo",
+  "cpf",
+  "rua",
+  "numero",
+  "bairro",
+  "complemento",
+  "cidade",
+  "estado",
+  "cep",
+] as const;
 export type ContactField = (typeof CONTACT_FIELDS)[number];
 export type Contact = { client_id: string } & Record<ContactField, string>;
-export type ContactRow = Contact & { submitted_at?: string | null };
+export type ContactRow = Contact & { updated_at?: string; submitted_at?: string | null };
 
 export const contactKey = (c: Partial<Record<ContactField, string | null | undefined>>) =>
   CONTACT_FIELDS.map((f) => c[f] ?? "").join("\u0001");
@@ -137,4 +185,3 @@ export function mergeContacts(data: Data, rows: ContactRow[]): Data {
     })),
   };
 }
-

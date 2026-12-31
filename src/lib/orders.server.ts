@@ -4,7 +4,15 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import { orderCalendarDate } from "./order-date";
 import { catalog, localPhone, quote, validPhone, type Checkout } from "./shop";
-import type { Client, Data } from "./store";
+import {
+  comparable,
+  revision,
+  withoutHistory,
+  type ChangeSet,
+  type HistoryUpdate,
+  type OrderEvent,
+} from "./order-history";
+import { splitContacts, type Client, type Data } from "./store";
 
 export async function snapshot() {
   const { data, error } = await supabaseAdmin
@@ -37,35 +45,115 @@ async function commit(state: Data, version: string | undefined) {
   return Boolean(data?.length);
 }
 
-export function preserveIncoming(local: Data, remote: Data, removed: string[]) {
-  return {
-    ...local,
-    rounds: local.rounds.map((round) => {
-      const current = remote.rounds.find((r) => r.id === round.id);
-      if (!current) return round;
-      const existing = new Set(round.clients.map((c) => c.id));
-      const incoming = current.clients.filter(
-        (c) => c.online && !existing.has(c.id) && !removed.includes(c.id),
-      );
-      return { ...round, clients: [...round.clients, ...incoming] };
-    }),
-  };
+function record(
+  client: Client,
+  author: string,
+  action: string,
+  kind: OrderEvent["kind"],
+): HistoryUpdate {
+  const event = { id: crypto.randomUUID(), at: new Date().toISOString(), author, action, kind };
+  return { id: client.id, history: [event, ...(client.history ?? [])] };
 }
 
-export async function savePanel(local: Data, removed: string[]) {
+function description(previous: Client | undefined, client: Client) {
+  if (!previous) return "Ficha criada";
+  const labels = new Set<string>();
+  const changes: Partial<Record<keyof Client, string>> = {
+    name: "nome",
+    telefone: "telefone",
+    email: "e-mail",
+    trackingCode: "rastreio",
+    orderDate: "data do pedido",
+    deliveryBusinessDays: "prazo",
+    paymentStatus: "pagamento",
+    paymentMethod: "forma de pagamento",
+    items: "itens ou entrega",
+    deliveredAt: "entrega",
+    cancelled: client.cancelled ? "cancelamento" : "reativação",
+    online: "leitura do pedido",
+  };
+  const fields = new Set([...Object.keys(previous), ...Object.keys(client)] as (keyof Client)[]);
+  for (const key of fields) {
+    if (key !== "history" && comparable(previous[key]) !== comparable(client[key]))
+      labels.add(changes[key] ?? "pedido");
+  }
+  return [...labels].join(", ");
+}
+
+// O navegador identifica quais fichas editou. A autoria e o histórico vêm sempre do servidor.
+export async function savePanel(
+  input: Data,
+  removed: string[],
+  changes: ChangeSet,
+  author: string,
+) {
+  const local = splitContacts(input).blob;
+  const edits = new Map(changes.edits.map((edit) => [edit.id, edit.revision]));
+  const deleted = new Set(removed);
   for (let i = 0; i < 5; i++) {
     const { state, version } = await snapshot();
-    const next = state ? preserveIncoming(local, state, removed) : local;
+    const remote = new Map(state?.rounds.flatMap((r) => r.clients.map((c) => [c.id, c] as const)));
+    const updates: HistoryUpdate[] = [];
+    const conflict = { conflict: true as const };
+    for (const [id, base] of edits) {
+      const previous = remote.get(id);
+      if (revision(previous) !== base && !(deleted.has(id) && !previous)) return conflict;
+    }
+    const next = structuredClone(changes.settings || !state ? local : state);
+    // Mesmo ao editar a tabela de produtos, começar com as fichas atuais do banco.
+    for (const round of state?.rounds ?? []) {
+      if (!next.rounds.some((r) => r.id === round.id)) next.rounds.push(round);
+    }
+    for (const round of next.rounds) {
+      round.clients = (state?.rounds.find((r) => r.id === round.id)?.clients ?? []).filter(
+        (c) => !(deleted.has(c.id) && edits.has(c.id)),
+      );
+    }
+    const seen = new Set<string>();
+    for (const round of local.rounds) {
+      const target = next.rounds.find((r) => r.id === round.id);
+      for (const raw of round.clients) {
+        if (!edits.has(raw.id)) continue;
+        if (!target || seen.has(raw.id) || deleted.has(raw.id)) return conflict;
+        seen.add(raw.id);
+        const previous = remote.get(raw.id);
+        const index = target.clients.findIndex((c) => c.id === raw.id);
+        if (previous && index < 0) return conflict;
+        const client = withoutHistory(raw);
+        const action = description(previous, client);
+        if (!action) continue;
+        const update = record(previous ?? client, author, action, "order");
+        updates.push(update);
+        target.clients[index < 0 ? target.clients.length : index] = { ...client, ...update };
+      }
+    }
     if (await commit(next, version)) {
-      // Somente depois de persistir o catálogo. A limpeza não deve repetir uma gravação concluída.
       if (state)
         await removeUnusedImages(state, next).catch(() =>
           console.warn("Limpeza de miniaturas pendente."),
         );
-      return;
+      return { conflict: false as const, updates };
     }
   }
   throw new Error("A lista mudou. Tente salvar novamente.");
+}
+
+// Contatos e anexos são salvos separadamente. Registrar só a operação concluída.
+export async function recordActivity(
+  id: string,
+  author: string,
+  kind: "receipt" | "contact",
+  action: string,
+) {
+  for (let i = 0; i < 5; i++) {
+    const { state, version } = await snapshot();
+    const client = state?.rounds.flatMap((r) => r.clients).find((c) => c.id === id);
+    if (!client || !state) throw new Error("Ficha indisponível.");
+    const update = record(client, author, action, kind);
+    client.history = update.history;
+    if (await commit(state, version)) return update;
+  }
+  throw new Error("Não foi possível registrar a alteração.");
 }
 
 export async function receiveOrder(input: Checkout) {
@@ -121,6 +209,7 @@ export async function receiveOrder(input: Checkout) {
           delivered: false,
         })),
       };
+      client.history = record(client, "Cliente", "Pedido enviado pelo link", "order").history;
       if (!inserted) {
         const { error } = await supabaseAdmin
           .from("client_contacts")

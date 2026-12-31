@@ -11,11 +11,13 @@ import { receiptLimit, detectReceipt } from "@/lib/receipts";
 
 const mocks = vi.hoisted(() => ({
   requireOrganizer: vi.fn(),
+  recordActivity: vi.fn(),
   readOrganizerState: vi.fn(),
   getBucket: vi.fn(),
   createBucket: vi.fn(),
   from: vi.fn(),
 }));
+vi.mock("@/lib/orders.server", () => mocks);
 vi.mock("@/lib/organizer.server", () => mocks);
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { storage: mocks } }));
 const storage = new Map<string, ArrayBuffer>();
@@ -36,7 +38,7 @@ function form(bytes: Uint8Array = pdf, id = "a", size = bytes.length) {
 beforeEach(() => {
   storage.clear();
   vi.resetAllMocks();
-  mocks.requireOrganizer.mockResolvedValue({});
+  mocks.requireOrganizer.mockResolvedValue({ user: { name: "Ana" } });
   mocks.readOrganizerState.mockResolvedValue({ rounds: [{ clients: [{ id: "a" }, { id: "b" }] }] });
   mocks.getBucket.mockResolvedValue({ data: { public: false } });
   mocks.createBucket.mockResolvedValue({ error: null });
@@ -76,6 +78,10 @@ it("cria armazenamento privado e mantém arquivos de clientes separados, sem usa
   expect(await response.text()).toContain("%PDF-");
   await removeForClient("a", item!.name);
   expect(storage.size).toBe(0);
+  expect(mocks.recordActivity.mock.calls.map((call) => call[3])).toEqual([
+    "Comprovante anexado",
+    "Comprovante excluído",
+  ]);
 });
 it("aceita comprovantes de imagem, vários arquivos e limpa só a ficha excluída", async () => {
   const image = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);

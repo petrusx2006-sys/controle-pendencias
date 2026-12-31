@@ -2,6 +2,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
   activeOrganizer,
+  createMember,
+  listMembers,
+  removeMember,
   requireOrganizer,
   issueClientLink,
   revokeClientLink,
@@ -9,7 +12,7 @@ import {
   updatePassword,
 } from "@/lib/organizer.server";
 import { allowAttempt } from "@/lib/limits.server";
-import { passwordChangeSchema } from "@/lib/account";
+import { passwordChangeSchema, createMemberSchema } from "@/lib/account";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn(), from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: mocks }));
@@ -113,4 +116,72 @@ it("permite emitir e revogar só o link da ficha selecionada", async () => {
   );
   await revokeClientLink("demo");
   expect(eq).toHaveBeenCalledWith("client_id", "demo");
+});
+
+it("só o administrador cria e revoga contas, e cada senha vale para um usuário", async () => {
+  const accounts = new Map([["main", hash]]);
+  mocks.from.mockImplementation(() => ({
+    select: () => ({
+      eq: (_: string, id: string) => ({
+        maybeSingle: async () => ({
+          data: accounts.has(id) ? { password_hash: accounts.get(id) } : null,
+        }),
+      }),
+      like: () => ({
+        order: async () => ({
+          data: [...accounts.keys()].filter((id) => id.startsWith("member:")).map((id) => ({ id })),
+        }),
+      }),
+    }),
+    insert: async (row: { id: string; password_hash: string }) => {
+      if (accounts.has(row.id)) return { error: { code: "23505" } };
+      accounts.set(row.id, row.password_hash);
+      return { error: null };
+    },
+    delete: () => ({
+      eq: async (_: string, id: string) => {
+        accounts.delete(id);
+        return { error: null };
+      },
+    }),
+    update: (row: { password_hash: string }) => ({
+      eq: (_: string, id: string) => ({
+        eq: () => ({
+          select: () => ({
+            maybeSingle: async () => {
+              accounts.set(id, row.password_hash);
+              return { data: { id } };
+            },
+          }),
+        }),
+      }),
+    }),
+  }));
+  const input = createMemberSchema.parse({
+    username: " Ana   SILVA ",
+    password: "credencial-ficticia",
+  });
+  expect(input.username).toBe("ana silva");
+  expect(createMemberSchema.safeParse({ ...input, username: "ADMIN" }).success).toBe(false);
+  await expect(createMember(input)).rejects.toThrow("restrito");
+  await signIn(change.current);
+  const admin = { ...session.data };
+  expect((await createMember(input)).error).toBeNull();
+  expect((await createMember(input)).error).toMatch(/existe/);
+  expect(await listMembers()).toEqual([{ name: "Ana Silva", username: "ana silva", admin: false }]);
+  expect(accounts.get("member:ana silva")).not.toBe(input.password);
+  expect((await signIn(change.current, input.username)).ok).toBe(false);
+  await signIn(input.password, input.username);
+  expect((await requireOrganizer()).user.name).toBe("Ana Silva");
+  await expect(listMembers()).rejects.toThrow("administrador");
+  await expect(createMember(input)).rejects.toThrow("administrador");
+  await expect(removeMember("admin")).rejects.toThrow("administrador");
+  await updatePassword({ ...change, current: input.password });
+  expect(accounts.get("main")).toBe(hash);
+  expect(verifyPassword(change.next, accounts.get("member:ana silva")!)).toBe(true);
+  const member = { ...session.data };
+  session.data = admin;
+  await removeMember(input.username);
+  session.data = member;
+  expect(await activeOrganizer()).toBeNull();
 });

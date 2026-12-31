@@ -1,3 +1,5 @@
+import { OrderHistory } from "@/components/OrderHistory";
+import type { Identity } from "@/lib/account";
 import { appName, appIcon, brandMeta } from "@/lib/site-brand";
 import { ProductImageEditor } from "@/components/ProductImageEditor";
 import { OrderOverview, OrderRow } from "@/components/OrderOverview";
@@ -102,6 +104,7 @@ const STATUS_TEXT: Record<string, string> = {
   saved: "Tudo salvo",
   error: "Não foi possível salvar",
   forbidden: "Sessão expirada",
+  conflict: "Conflito de edição",
 };
 
 function Index() {
@@ -153,7 +156,7 @@ function Index() {
       <OrganizerGate
         onAuthenticated={async () => {
           await qc.cancelQueries({ queryKey: ["organizer-access"] });
-          qc.setQueryData(["organizer-access"], { authenticated: true });
+          await access.refetch();
         }}
       />
     );
@@ -161,6 +164,8 @@ function Index() {
 
   return (
     <OrganizerPanel
+      key={access.data.user.username}
+      user={access.data.user}
       loggingOut={loggingOut}
       onLogout={() => void handleLogout()}
       onUnauthorized={markLoggedOut}
@@ -170,6 +175,7 @@ function Index() {
 
 function OrganizerGate({ onAuthenticated }: { onAuthenticated: () => Promise<void> }) {
   const login = useServerFn(loginOrganizer);
+  const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -184,13 +190,15 @@ function OrganizerGate({ onAuthenticated }: { onAuthenticated: () => Promise<voi
 
     setSubmitting(true);
     try {
-      const res = await login({ data: { password } });
+      const res = await login({ data: { username, password } });
       if (res.ok) {
         await onAuthenticated();
         return;
       }
       setError(
-        res.limited ? "Muitas tentativas de acesso. Aguarde 15 minutos." : "Senha incorreta.",
+        res.limited
+          ? "Muitas tentativas de acesso. Aguarde 15 minutos."
+          : "Usuário ou senha incorretos.",
       );
     } catch {
       setError("Não foi possível concluir o acesso. Tente novamente.");
@@ -211,11 +219,24 @@ function OrganizerGate({ onAuthenticated }: { onAuthenticated: () => Promise<voi
           </div>
           <h1 className="text-xl font-semibold tracking-tight">Acesso do organizador</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Digite a senha para abrir o painel de pedidos.
+            Entre com sua conta para abrir o painel de pedidos.
           </p>
         </div>
 
         <form className="space-y-4" onSubmit={(e) => void handleSubmit(e)}>
+          <div className="space-y-1.5">
+            <Label htmlFor="organizer-username">Usuário</Label>
+            <Input
+              id="organizer-username"
+              name="username"
+              autoComplete="username"
+              required
+              maxLength={64}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              onFocus={(event) => event.target.select()}
+            />
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="organizer-password">Senha</Label>
             <Input
@@ -248,15 +269,20 @@ function OrganizerGate({ onAuthenticated }: { onAuthenticated: () => Promise<voi
 }
 
 function OrganizerPanel({
+  user,
   loggingOut,
   onLogout,
   onUnauthorized,
 }: {
+  user: Identity;
   loggingOut: boolean;
   onLogout: () => void;
   onUnauthorized: () => void;
 }) {
-  const { data, setData, deleteClient, status, retry } = useCloudData({ onUnauthorized });
+  const { data, setData, deleteClient, status, retry } = useCloudData({
+    username: user.username,
+    onUnauthorized,
+  });
   const [month, setMonth] = useState("");
   const [lastAddedId, setLastAddedId] = useState("");
   const [period, setPeriod] = useState("pendentes");
@@ -325,10 +351,11 @@ function OrganizerPanel({
   return (
     <div className="cp-app">
       <OrganizerMenu
+        user={user}
         section={section}
         count={pendingCount}
         onLogout={onLogout}
-        loggingOut={loggingOut}
+        loggingOut={loggingOut || status === "saving"}
         onOrders={() => setSection("orders")}
         onAddClient={() => setClientOpen(true)}
         onProducts={() => setSection("products")}
@@ -342,7 +369,7 @@ function OrganizerPanel({
           </span>
           <b>{title}</b>
           <div className="cp-sync" role="status">
-            {status === "error" ? (
+            {status === "error" || status === "conflict" ? (
               <CloudAlert size={18} />
             ) : status === "saving" ? (
               <Loader2 size={17} className="animate-spin" />
@@ -370,6 +397,23 @@ function OrganizerPanel({
           </span>
         </header>
         <div className="cp-content">
+          {status === "conflict" && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-destructive bg-card p-4 text-sm"
+            >
+              <strong>Outra pessoa alterou ou excluiu uma ficha.</strong> O salvamento está pausado
+              para proteger as alterações. Copie o que digitou antes de recarregar e confira o
+              histórico.
+              <Button
+                variant="outline"
+                className="mt-2 block"
+                onClick={() => window.location.reload()}
+              >
+                Recarregar painel
+              </Button>
+            </div>
+          )}
           <Dialog open={clientOpen} onOpenChange={setClientOpen}>
             <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
               <DialogHeader>
@@ -409,7 +453,7 @@ function OrganizerPanel({
             </div>
           )}
           {section === "settings" ? (
-            <Settings />
+            <Settings admin={user.admin} />
           ) : section === "shop" ? (
             <OrderSettings
               phone={data.orderPhone ?? ""}
@@ -1536,6 +1580,7 @@ function ClientCard({
               </div>
             </div>
           )}
+          <OrderHistory history={c.history ?? []} />
         </div>
       )}
     </article>

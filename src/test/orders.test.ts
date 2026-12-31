@@ -1,3 +1,4 @@
+import { changeSet } from "@/lib/order-history";
 import { beforeEach, expect, it, vi } from "vitest";
 import { receiveOrder, savePanel } from "@/lib/orders.server";
 import { catalog, checkoutSchema, quote, type Group } from "@/lib/shop";
@@ -144,7 +145,7 @@ it("salva pedidos simultâneos uma vez por envio e protege a ficha durante uma e
   expect(c).toHaveProperty("code");
   expect(c).not.toEqual(a);
   expect(contacts.size).toBe(2);
-  await savePanel(initial(), []);
+  await savePanel(initial(), [], { settings: false, edits: [] }, "Ana");
   const clients = state.rounds[0]!.clients;
   expect(clients).toHaveLength(2);
   const saved = clients[0]!;
@@ -154,6 +155,51 @@ it("salva pedidos simultâneos uma vez por envio e protege a ficha durante uma e
   expect(saved).not.toHaveProperty("cpf");
   expect(contacts.get(saved.id)).toMatchObject({ cpf: first.delivery.cpf, rua: delivery.rua });
   expect(clientTotals(saved, []).total).toBe(260.09);
-  await savePanel(initial(), [saved.id]);
+  await savePanel(
+    initial(),
+    [saved.id],
+    { settings: false, edits: [{ id: saved.id, revision: saved.history![0]!.id }] },
+    "Ana",
+  );
   expect(state.rounds[0]!.clients).toHaveLength(1);
+});
+
+it("preserva o autor e a hora do servidor, inclusive com edições simultâneas", async () => {
+  const created = initial();
+  created.rounds[0]!.clients = [
+    { id: "1", name: "Um", items: [] },
+    { id: "2", name: "Dois", items: [] },
+  ];
+  await savePanel(created, [], changeSet(state, created, []), "Ana");
+  const base = structuredClone(state);
+  const a = structuredClone(state);
+  const b = structuredClone(state);
+  const first = a.rounds[0]!.clients[0]!;
+  first.paymentStatus = "confirmed";
+  first.history![0]!.author = "Invasor";
+  first.cpf = "exemplo";
+  b.rounds[0]!.clients[1]!.trackingCode = "codigo";
+  const results = await Promise.all([
+    savePanel(a, [], changeSet(base, a, []), "Bruno"),
+    savePanel(b, [], changeSet(base, b, []), "Clara"),
+  ]);
+  expect(results.every((r) => !r.conflict)).toBe(true);
+  const [one, two] = state.rounds[0]!.clients;
+  expect(one?.paymentStatus).toBe("confirmed");
+  expect(one?.history?.map((e) => e.author)).toEqual(["Bruno", "Ana"]);
+  expect(one?.history?.[0]?.action).toBe("pagamento");
+  expect(one).not.toHaveProperty("cpf");
+  expect(two?.trackingCode).toBe("codigo");
+  expect(two?.history?.map((e) => e.author)).toEqual(["Clara", "Ana"]);
+  expect(JSON.stringify(two?.history)).not.toContain("codigo");
+  expect((await savePanel(a, [], changeSet(base, a, []), "Clara")).conflict).toBe(true);
+  expect(
+    (await savePanel(initial(), ["1"], changeSet(base, initial(), ["1"]), "Clara")).conflict,
+  ).toBe(true);
+  expect(state.rounds[0]!.clients).toHaveLength(2);
+  const copy = structuredClone(state);
+  copy.rounds[0]!.clients[0]!.history = [];
+  expect(changeSet(state, copy, []).edits).toEqual([]);
+  await savePanel(copy, [], { edits: [], settings: true }, "Teste");
+  expect(state.rounds[0]!.clients[0]!.history).toEqual(one!.history);
 });

@@ -1,3 +1,4 @@
+import { TeamSettings } from "./TeamSettings";
 import { useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { LockKeyhole } from "lucide-react";
@@ -6,7 +7,7 @@ import { Input } from "./ui/input";
 import { passwordChangeSchema } from "@/lib/account";
 import { changeOrganizerPassword } from "@/lib/organizer.functions";
 
-export function Settings() {
+export function Settings({ admin = false }: { admin?: boolean }) {
   const changePassword = useServerFn(changeOrganizerPassword);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,6 +43,7 @@ export function Settings() {
   return (
     <section className="mx-auto max-w-xl space-y-5">
       <h2 className="text-xl font-semibold">Configurações</h2>
+      {admin && <TeamSettings />}
       <form
         className="space-y-4 rounded-xl border bg-card p-5"
         onSubmit={submit}
@@ -56,7 +58,7 @@ export function Settings() {
         </h3>
         <p className="text-sm text-muted-foreground">
           Escolha uma senha exclusiva com pelo menos 12 caracteres. Ao salvar, os outros
-          dispositivos precisarão entrar novamente.
+          dispositivos desta conta precisarão entrar novamente.
         </p>
         {(
           [

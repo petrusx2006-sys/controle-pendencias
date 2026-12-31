@@ -1,5 +1,6 @@
+import type { ChangeSet } from "./order-history";
 import { z } from "zod";
-import { passwordChangeSchema } from "./account";
+import { passwordChangeSchema, usernameSchema, createMemberSchema, memberSchema } from "./account";
 import { createServerFn } from "@tanstack/react-start";
 import { CONTACT_FIELDS, type Contact, type Data } from "./store";
 
@@ -34,14 +35,34 @@ export function validateOrganizerContacts(data: { contacts: Contact[] }) {
 
 export const getOrganizerAccess = createServerFn({ method: "GET" }).handler(async () => {
   const { activeOrganizer } = await import("./organizer.server");
-  return { authenticated: Boolean(await activeOrganizer()) };
+  const auth = await activeOrganizer();
+  return auth
+    ? { authenticated: true as const, user: auth.user }
+    : { authenticated: false as const };
 });
 
 export const loginOrganizer = createServerFn({ method: "POST" })
-  .validator(z.object({ password: z.string().min(1).max(128) }))
+  .validator(z.object({ username: usernameSchema, password: z.string().min(1).max(128) }))
   .handler(async ({ data }) => {
     const { signIn } = await import("./organizer.server");
-    return signIn(data.password);
+    return signIn(data.password, data.username);
+  });
+
+export const getTeam = createServerFn({ method: "GET" }).handler(async () => {
+  const { listMembers } = await import("./organizer.server");
+  return listMembers();
+});
+export const addTeamMember = createServerFn({ method: "POST" })
+  .validator(createMemberSchema)
+  .handler(async ({ data }) => {
+    const { createMember } = await import("./organizer.server");
+    return createMember(data);
+  });
+export const removeTeamMember = createServerFn({ method: "POST" })
+  .validator(memberSchema)
+  .handler(async ({ data }) => {
+    const { removeMember } = await import("./organizer.server");
+    return removeMember(data);
   });
 
 export const changeOrganizerPassword = createServerFn({ method: "POST" })
@@ -80,23 +101,28 @@ export const getOrganizerState = createServerFn({ method: "GET" }).handler(async
 });
 
 export const saveOrganizerState = createServerFn({ method: "POST" })
-  .inputValidator((data: { data: Data; removed?: string[] }) => {
-    if (
-      !data ||
-      typeof data !== "object" ||
-      !data.data ||
-      !Array.isArray(data.data.rounds) ||
-      data.data.rounds.length > 100
-    ) {
-      throw new Error("Dados de pedidos inválidos.");
-    }
-    return data;
-  })
+  .inputValidator(
+    (data: { data: Data; removed: string[]; changes: ChangeSet; username: string }) => {
+      if (
+        !data ||
+        typeof data !== "object" ||
+        !data.data ||
+        !Array.isArray(data.data.rounds) ||
+        data.data.rounds.length > 100 ||
+        !Array.isArray(data.removed) ||
+        !Array.isArray(data.changes?.edits) ||
+        typeof data.changes.settings !== "boolean"
+      ) {
+        throw new Error("Dados de pedidos inválidos.");
+      }
+      return data;
+    },
+  )
   .handler(async ({ data }) => {
     const { requireOrganizer, writeOrganizerState } = await import("./organizer.server");
-    await requireOrganizer();
-    await writeOrganizerState(data.data, data.removed ?? []);
-    return { ok: true as const };
+    const { user } = await requireOrganizer();
+    if (user.username !== data.username) throw new Error("Acesso restrito. A conta foi alterada.");
+    return writeOrganizerState(data.data, data.removed, data.changes, user.name);
   });
 
 export const getOrganizerContacts = createServerFn({ method: "GET" }).handler(async () => {
@@ -106,12 +132,16 @@ export const getOrganizerContacts = createServerFn({ method: "GET" }).handler(as
 });
 
 export const saveOrganizerContacts = createServerFn({ method: "POST" })
-  .inputValidator(validateOrganizerContacts)
+  .inputValidator((data: { contact: Contact; version: string | null; username: string }) => {
+    validateOrganizerContacts({ contacts: [data.contact] });
+    if (data.version !== null) z.string().max(64).parse(data.version);
+    return data;
+  })
   .handler(async ({ data }) => {
-    const { requireOrganizer, writeOrganizerContacts } = await import("./organizer.server");
-    await requireOrganizer();
-    await writeOrganizerContacts(data.contacts);
-    return { ok: true as const };
+    const { requireOrganizer, writeOrganizerContact } = await import("./organizer.server");
+    const { user } = await requireOrganizer();
+    if (user.username !== data.username) throw new Error("Acesso restrito. A conta foi alterada.");
+    return writeOrganizerContact(data.contact, data.version, user.name);
   });
 
 export function validateClientDeletion(data: { clientId: string }) {

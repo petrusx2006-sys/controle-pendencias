@@ -79,6 +79,7 @@ export function Receipts({ clientId }: { clientId: string }) {
       }
       setFiles((current) => [result.receipt, ...current]);
       if (failed) refresh((v) => v + 1);
+      window.dispatchEvent(new Event("receiptsChanged"));
       setNotice("Comprovante anexado.");
     });
   }
@@ -101,6 +102,7 @@ export function Receipts({ clientId }: { clientId: string }) {
     return run("Excluindo…", async () => {
       await remove({ data: { clientId, name: file.name } });
       setFiles((current) => current.filter((f) => f.name !== file.name));
+      window.dispatchEvent(new Event("receiptsChanged"));
       setNotice("Comprovante excluído.");
     });
   }

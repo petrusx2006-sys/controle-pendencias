@@ -1,3 +1,4 @@
+import { recordActivity } from "./orders.server";
 import { readOrganizerState, requireOrganizer } from "./organizer.server";
 import {
   listStoredReceipts,
@@ -13,8 +14,9 @@ async function exists(id: string) {
 }
 
 async function authorize(id: string) {
-  await requireOrganizer();
+  const { user } = await requireOrganizer();
   if (!(await exists(id))) throw new Error("Ficha indisponível.");
+  return user;
 }
 
 export async function listForClient(id: string) {
@@ -23,7 +25,7 @@ export async function listForClient(id: string) {
 }
 
 export async function attachReceipt(form: FormData) {
-  await requireOrganizer();
+  const { user } = await requireOrganizer();
   const id = form.get("clientId");
   const file = form.get("file");
   if (typeof id !== "string" || !id || id.length > 100 || !file || typeof file === "string")
@@ -42,6 +44,12 @@ export async function attachReceipt(form: FormData) {
     await deleteStoredReceipts(id, [receipt.name]);
     return { error: "Esta ficha foi excluída." } as const;
   }
+  try {
+    await recordActivity(id, user.name, "receipt", "Comprovante anexado");
+  } catch {
+    await deleteStoredReceipts(id, [receipt.name]);
+    return { error: "Não foi possível registrar o comprovante. Tente novamente." } as const;
+  }
   return { receipt } as const;
 }
 
@@ -50,7 +58,10 @@ export async function downloadForClient(id: string, name: string) {
   return readStoredReceipt(id, name);
 }
 export async function removeForClient(id: string, name: string) {
-  await authorize(id);
+  const user = await authorize(id);
+  if (!(await listStoredReceipts(id)).some((file) => file.name === name))
+    throw new Error("Comprovante indisponível.");
   await deleteStoredReceipts(id, [name]);
+  await recordActivity(id, user.name, "receipt", "Comprovante excluído");
   return { ok: true };
 }
