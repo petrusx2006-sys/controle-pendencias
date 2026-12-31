@@ -1,3 +1,4 @@
+import { syncAllStockDeliveries } from "./stock-delivery";
 import { createHash } from "node:crypto";
 import { hashPassword, verifyPassword } from "./password";
 import { identity, memberSchema, type PasswordChange } from "./account";
@@ -146,7 +147,8 @@ export async function readOrganizerState() {
     .eq("id", "main")
     .maybeSingle();
   if (error) throw new Error("Não foi possível carregar os pedidos.");
-  return (data?.data as unknown as Data | undefined) ?? null;
+  const state = data?.data as unknown as Data | undefined;
+  return state ? syncAllStockDeliveries(state) : null;
 }
 
 export const writeOrganizerState = savePanel;

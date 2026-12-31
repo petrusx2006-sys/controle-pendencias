@@ -125,3 +125,39 @@ it("abre dados, produtos e pagamento imediatamente dentro dos respectivos blocos
   fireEvent.click(payButton);
   expect(paySection).toHaveTextContent("Confirmar pagamento");
 });
+
+it("mostra liberação parcial e completa na própria linha do produto", () => {
+  const customer = {
+    ...client("a", "Ana", "2026-12-20"),
+    items: [{ id: "i", productId: "p", qty: 2, delivered: false }],
+  };
+  const sample: Data = {
+    rounds: [
+      {
+        id: "r",
+        name: "Pedidos",
+        products: [{ id: "p", name: "CBL", price: 10 }],
+        clients: [customer],
+      },
+    ],
+    inventory: { balances: { p: 2 }, releases: { a: { i: 1 } }, movements: [], operations: [] },
+  };
+  const { rerender } = render(
+    <RoundView data={sample} setData={vi.fn()} deleteClient={vi.fn()} period="pendentes" />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Ana/ }));
+  expect(screen.getByText("1 de 2 liberado(s) · faltam 1")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Conferir itens" }));
+  const checkbox = screen.getByRole("checkbox", { name: "Marcar CBL como entregue" });
+  expect(checkbox).not.toBeChecked();
+  expect(checkbox).toBeDisabled();
+  expect(checkbox.closest("tr")).toHaveClass("bg-amber-50");
+  const full = structuredClone(sample);
+  full.inventory!.releases["a"]!["i"] = 2;
+  full.rounds[0]!.clients[0]!.items[0]!.delivered = true;
+  rerender(<RoundView data={full} setData={vi.fn()} deleteClient={vi.fn()} period="todos" />);
+  expect(screen.getByRole("checkbox", { name: "Marcar CBL como entregue" })).toBeChecked();
+  expect(
+    screen.getByRole("checkbox", { name: "Marcar CBL como entregue" }).closest("tr"),
+  ).toHaveClass("bg-delivered");
+});

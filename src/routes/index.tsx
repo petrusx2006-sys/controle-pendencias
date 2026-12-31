@@ -925,6 +925,7 @@ export function RoundView({
               <ClientCard
                 entry={entry}
                 stockDisabled={stockDisabled}
+                releases={data.inventory?.releases[client.id] ?? {}}
                 onChange={(changed) => updateClient(round.id, changed)}
                 selected={selected.includes(selectionKey)}
                 onSelect={(checked) =>
@@ -1013,6 +1014,7 @@ export function RoundView({
 function ClientCard({
   entry,
   stockDisabled,
+  releases,
   onChange,
   onDelete,
   selected,
@@ -1020,6 +1022,7 @@ function ClientCard({
 }: {
   entry: OrderEntry;
   stockDisabled: boolean;
+  releases: Record<string, number>;
   onChange: (c: Client) => void;
   onDelete: () => void;
   selected: boolean;
@@ -1231,6 +1234,23 @@ function ClientCard({
                       {item.sale?.name ??
                         products.find((p) => p.id === item.productId)?.name ??
                         "Produto removido"}
+                      {Object.hasOwn(releases, item.id) && (
+                        <small
+                          className={
+                            "block font-medium " +
+                            ((releases[item.id] ?? 0) >= item.qty
+                              ? "text-emerald-700"
+                              : (releases[item.id] ?? 0) > 0
+                                ? "text-amber-700"
+                                : "text-muted-foreground")
+                          }
+                        >
+                          {releases[item.id] ?? 0} de {item.qty} liberado(s)
+                          {(releases[item.id] ?? 0) < item.qty
+                            ? ` · faltam ${item.qty - (releases[item.id] ?? 0)}`
+                            : " · concluído"}
+                        </small>
+                      )}
                     </span>
                     <span>
                       {lineTotal(
@@ -1272,21 +1292,45 @@ function ClientCard({
                         {c.items.map((i) => {
                           const p = products.find((x) => x.id === i.productId);
                           const subtotal = lineTotal(i, p);
+                          const tracked = Object.hasOwn(releases, i.id);
+                          const released = releases[i.id] ?? 0;
+                          const partial = tracked && released > 0 && released < i.qty;
                           const setItem = (patch: Partial<typeof i>) =>
                             onChange({
                               ...c,
-                              items: c.items.map((x) => (x.id === i.id ? { ...x, ...patch } : x)),
+                              items: c.items.map((x) =>
+                                x.id === i.id
+                                  ? {
+                                      ...x,
+                                      ...patch,
+                                      ...(tracked && patch.qty !== undefined
+                                        ? { delivered: released >= patch.qty }
+                                        : {}),
+                                    }
+                                  : x,
+                              ),
                             });
                           return (
                             <tr
                               key={i.id}
-                              className={`border-t border-border transition-colors ${i.delivered ? "bg-delivered text-delivered-foreground" : ""}`}
+                              className={`border-t border-border transition-colors ${i.delivered ? "bg-delivered text-delivered-foreground" : partial ? "bg-amber-50 text-amber-950" : ""}`}
                             >
                               <td className="py-1.5">
                                 <input
                                   type="checkbox"
                                   className="h-4 w-4 accent-primary"
+                                  aria-label={
+                                    "Marcar " +
+                                    (i.sale?.name ?? p?.name ?? "produto") +
+                                    " como entregue"
+                                  }
                                   checked={i.delivered}
+                                  disabled={tracked}
+                                  title={
+                                    tracked
+                                      ? "Controlado pela liberação do estoque"
+                                      : "Marcação manual não altera o estoque"
+                                  }
                                   onChange={(e) => setItem({ delivered: e.target.checked })}
                                 />
                               </td>
@@ -1300,6 +1344,14 @@ function ClientCard({
                                   </span>
                                 )}
                                 {i.sale?.name ?? p?.name ?? "Produto removido"}
+                                {tracked && (
+                                  <span className="block text-xs font-medium">
+                                    {released} de {i.qty} liberado(s)
+                                    {released < i.qty
+                                      ? ` · faltam ${i.qty - released}`
+                                      : " · concluído"}
+                                  </span>
+                                )}
                                 {p?.archived && (
                                   <span className="text-destructive"> — conferir produto</span>
                                 )}
@@ -1308,12 +1360,19 @@ function ClientCard({
                                 <input
                                   key={i.qty}
                                   type="number"
-                                  min={1}
+                                  min={Math.max(1, released)}
+                                  title={
+                                    released ? `Mínimo: ${released} já liberado(s)` : undefined
+                                  }
                                   className={`${input} w-14`}
                                   defaultValue={i.qty}
                                   onFocus={(e) => e.target.select()}
                                   onBlur={(e) => {
-                                    const n = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+                                    const n = Math.max(
+                                      1,
+                                      released,
+                                      Math.floor(Number(e.target.value)) || 1,
+                                    );
                                     if (n !== i.qty) setItem({ qty: n });
                                     else e.target.value = String(n);
                                   }}
@@ -1340,7 +1399,13 @@ function ClientCard({
                               </td>
                               <td className="text-right">
                                 <button
-                                  className="text-muted-foreground hover:text-destructive"
+                                  className="text-muted-foreground hover:text-destructive disabled:opacity-40"
+                                  disabled={released > 0}
+                                  title={
+                                    released > 0
+                                      ? "Devolva as unidades ao estoque antes de excluir"
+                                      : "Excluir produto"
+                                  }
                                   onClick={() =>
                                     onChange({ ...c, items: c.items.filter((x) => x.id !== i.id) })
                                   }
@@ -1480,8 +1545,15 @@ function ClientCard({
             </button>
             <button
               className={btn}
+              disabled={c.items.every((i) => Object.hasOwn(releases, i.id))}
+              title="Os itens vinculados ao estoque são marcados automaticamente"
               onClick={() =>
-                onChange({ ...c, items: c.items.map((i) => ({ ...i, delivered: !allDelivered })) })
+                onChange({
+                  ...c,
+                  items: c.items.map((i) =>
+                    Object.hasOwn(releases, i.id) ? i : { ...i, delivered: !allDelivered },
+                  ),
+                })
               }
             >
               <CheckCheck size={16} /> {allDelivered ? "Desmarcar todos" : "Marcar como entregue"}

@@ -1,3 +1,4 @@
+import { syncAllStockDeliveries, syncStockDelivery } from "./stock-delivery";
 import { removeUnusedImages } from "./product-images.server";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -21,7 +22,8 @@ export async function snapshot() {
     .eq("id", "main")
     .maybeSingle();
   if (error) throw new Error("Não foi possível carregar os pedidos.");
-  return { state: data?.data as unknown as Data | undefined, version: data?.updated_at };
+  const state = data?.data as unknown as Data | undefined;
+  return { state: state ? syncAllStockDeliveries(state) : undefined, version: data?.updated_at };
 }
 
 // Escrita condicional: uma aba aberta antes da compra não pode substituir a nova ficha.
@@ -134,11 +136,12 @@ export async function savePanel(
           )
             return conflict;
         }
-        const action = description(previous, client);
+        const reconciled = syncStockDelivery(client, state?.inventory);
+        const action = description(previous, reconciled);
         if (!action) continue;
         const update = record(previous ?? client, author, action, "order");
         updates.push(update);
-        target.clients[index < 0 ? target.clients.length : index] = { ...client, ...update };
+        target.clients[index < 0 ? target.clients.length : index] = { ...reconciled, ...update };
       }
     }
     if (await commit(next, version)) {

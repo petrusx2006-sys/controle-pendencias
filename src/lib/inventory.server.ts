@@ -1,3 +1,4 @@
+import { syncStockDelivery } from "./stock-delivery";
 import { createHash } from "node:crypto";
 import { snapshot, commit } from "./orders.server";
 import type { Inventory, InventoryMovement } from "./store";
@@ -63,6 +64,7 @@ export async function changeInventory(action: InventoryAction, author: string) {
       if (!client || !round) throw new InventoryProblem("Ficha indisponível.");
       if (client.cancelled && action.kind === "release")
         throw new InventoryProblem("Não é possível liberar um pedido cancelado.");
+      const wasComplete = client.items.length > 0 && client.items.every((item) => item.delivered);
       const released = inv.releases[client.id] ?? {};
       const lines =
         action.kind === "return" ? [{ itemId: action.itemId, qty: action.qty }] : action.lines;
@@ -93,6 +95,11 @@ export async function changeInventory(action: InventoryAction, author: string) {
         released[item.id] = prior - delta;
       }
       inv.releases[client.id] = released;
+      const synchronized = syncStockDelivery(client, inv);
+      client.items = synchronized.items;
+      client.deliveredAt = synchronized.deliveredAt;
+      if (client.items.length && client.items.every((item) => item.delivered) && !wasComplete)
+        client.deliveredAt = now;
       client.history = [
         {
           id: crypto.randomUUID(),

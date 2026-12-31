@@ -225,3 +225,19 @@ it("protege o estoque contra abas antigas e impede reduzir itens já liberados",
   expect((await savePanel(edited, [], changeSet(state, edited, []), "Ana")).conflict).toBe(true);
   expect(state.rounds[0]!.clients[0]!.items[0]!.qty).toBe(10);
 });
+
+it("impede marcar manualmente como entregue um item parcialmente liberado", async () => {
+  state.rounds[0]!.clients = [
+    { id: "c", name: "Cliente", items: [{ id: "i", productId: "a", qty: 2, delivered: false }] },
+  ];
+  state.inventory = {
+    balances: { a: 1 },
+    releases: { c: { i: 1 } },
+    movements: [],
+    operations: [],
+  };
+  const edited = structuredClone(state);
+  edited.rounds[0]!.clients[0]!.items[0]!.delivered = true;
+  await savePanel(edited, [], changeSet(state, edited, []), "Ana");
+  expect(state.rounds[0]!.clients[0]!.items[0]!.delivered).toBe(false);
+});

@@ -147,3 +147,45 @@ it("em concorrência, não libera mais que o saldo disponível", async () => {
   expect(state.inventory?.balances["a"]).toBe(2);
   expect(state.inventory?.releases["c"]?.["i"]).toBe(3);
 });
+
+it("marca como entregue somente ao liberar toda a quantidade e desfaz ao devolver", async () => {
+  await changeInventory(
+    { kind: "adjustment", requestId: requestId(), productId: "a", delta: 10 },
+    "Ana",
+  );
+  await changeInventory(
+    { kind: "release", requestId: requestId(), clientId: "c", lines: [{ itemId: "i", qty: 9 }] },
+    "Ana",
+  );
+  expect(state.rounds[0]!.clients[0]!.items[0]!.delivered).toBe(false);
+  await changeInventory(
+    { kind: "release", requestId: requestId(), clientId: "c", lines: [{ itemId: "i", qty: 1 }] },
+    "Ana",
+  );
+  expect(state.rounds[0]!.clients[0]!.items[0]!.delivered).toBe(true);
+  expect(state.rounds[0]!.clients[0]!.items[1]!.delivered).toBe(false);
+  await changeInventory(
+    { kind: "adjustment", requestId: requestId(), productId: "b", delta: 4 },
+    "Ana",
+  );
+  await changeInventory(
+    { kind: "release", requestId: requestId(), clientId: "c", lines: [{ itemId: "j", qty: 4 }] },
+    "Ana",
+  );
+  expect(state.rounds[0]!.clients[0]!.items.every((item) => item.delivered)).toBe(true);
+  expect(state.rounds[0]!.clients[0]!.deliveredAt).toBeTruthy();
+  await changeInventory(
+    {
+      kind: "return",
+      requestId: requestId(),
+      clientId: "c",
+      itemId: "i",
+      qty: 1,
+      reason: "Erro de separação",
+    },
+    "Ana",
+  );
+  expect(state.rounds[0]!.clients[0]!.items[0]!.delivered).toBe(false);
+  expect(state.inventory?.releases["c"]?.["i"]).toBe(9);
+  expect(state.rounds[0]!.clients[0]!.deliveredAt).toBeUndefined();
+});

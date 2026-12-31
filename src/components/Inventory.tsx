@@ -307,7 +307,8 @@ function ReleaseStockContent({
   return (
     <>
       <p className="mt-2 text-xs text-muted-foreground">
-        A liberação retira unidades do estoque. A confirmação de entrega é separada.
+        A liberação retira unidades do estoque e marca o item como entregue quando toda a quantidade
+        for liberada.
       </p>
       {uncertain && (
         <Button
