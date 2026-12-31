@@ -5,25 +5,48 @@ import { createClientPdfFromData } from "@/lib/client-pdf";
 import type { Client, Data } from "@/lib/store";
 
 vi.mock("@/lib/client-pdf", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/lib/client-pdf")>(),
+  ...(await importOriginal<typeof import("@/lib/client-pdf")>()),
   createClientPdfFromData: vi.fn(() => new Blob(["pdf"], { type: "application/pdf" })),
   downloadClientPdf: vi.fn(async () => {}),
 }));
 
 const client = (id: string, name: string, orderDate: string, delivered = false): Client => ({
-  id, name, orderDate, createdAt: "2026-12-29T12:00:00Z",
+  id,
+  name,
+  orderDate,
+  createdAt: "2026-12-29T12:00:00Z",
   items: [{ id: `item-${id}`, productId: "same-id", qty: 1, delivered }],
 });
-const data: Data = { rounds: [
-  { id: "first", name: "Primeiro", products: [{ id: "same-id", name: "Produto A", price: 10 }], clients: [client("new", "Novo", "2026-12-20"), client("delivered", "Entregue", "2025-01-01", true)] },
-  { id: "second", name: "Segundo", products: [{ id: "same-id", name: "Produto B", price: 20 }], clients: [client("old", "Antigo", "2026-09-25"), { ...client("cancel", "Cancelado", "2025-01-01"), cancelled: true }] },
-] };
+const data: Data = {
+  rounds: [
+    {
+      id: "first",
+      name: "Primeiro",
+      products: [{ id: "same-id", name: "Produto A", price: 10 }],
+      clients: [
+        client("new", "Novo", "2026-12-20"),
+        client("delivered", "Entregue", "2025-01-01", true),
+      ],
+    },
+    {
+      id: "second",
+      name: "Segundo",
+      products: [{ id: "same-id", name: "Produto B", price: 20 }],
+      clients: [
+        client("old", "Antigo", "2026-09-25"),
+        { ...client("cancel", "Cancelado", "2025-01-01"), cancelled: true },
+      ],
+    },
+  ],
+};
 
 describe("lista de pendentes", () => {
   it("exibe pedidos de todos os catálogos pela data do pedido e preserva as fichas de origem", () => {
     const setData = vi.fn();
     render(<RoundView data={data} setData={setData} deleteClient={vi.fn()} period="pendentes" />);
-    const dates = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    const dates = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
     expect(dates).toEqual(["25/09/2026", "20/12/2026"]);
     expect(screen.queryByText("Entregue")).not.toBeInTheDocument();
     expect(screen.queryByText("Cancelado")).not.toBeInTheDocument();
@@ -49,7 +72,9 @@ describe("lista de pendentes", () => {
 it("abre contato pelo WhatsApp sem gerar link ou cobrança", () => {
   const call = vi.spyOn(window, "open").mockImplementation(() => null);
   const customer = { ...client("a", "Ana", "2026-12-20"), telefone: "11987654321" };
-  const sample: Data = { rounds: [{ id: "r", name: "Pedidos", products: [], clients: [customer] }] };
+  const sample: Data = {
+    rounds: [{ id: "r", name: "Pedidos", products: [], clients: [customer] }],
+  };
   render(<RoundView data={sample} setData={vi.fn()} deleteClient={vi.fn()} period="pendentes" />);
   fireEvent.click(screen.getByRole("button", { name: /Ana/ }));
   fireEvent.click(screen.getByRole("button", { name: "WhatsApp" }));
@@ -62,4 +87,41 @@ it("abre contato pelo WhatsApp sem gerar link ou cobrança", () => {
   expect(screen.queryByText("Cobrar no WhatsApp")).toBeNull();
   expect(screen.getByText("Copiar link do cliente")).toBeInTheDocument();
   call.mockRestore();
+});
+
+it("abre dados, produtos e pagamento imediatamente dentro dos respectivos blocos", () => {
+  const sample: Data = {
+    rounds: [
+      {
+        id: "r",
+        name: "Pedidos",
+        products: [{ id: "p", name: "Produto Teste", price: 12 }],
+        clients: [
+          {
+            ...client("c", "Ana", "2026-12-20"),
+            items: [{ id: "i", productId: "p", qty: 2, delivered: false }],
+          },
+        ],
+      },
+    ],
+  };
+  render(<RoundView data={sample} setData={vi.fn()} deleteClient={vi.fn()} period="pendentes" />);
+  fireEvent.click(screen.getByRole("button", { name: /Ana/ }));
+  const dataButton = screen.getByRole("button", { name: "Mostrar dados" });
+  const dataSection = dataButton.parentElement!;
+  fireEvent.click(dataButton);
+  expect(dataButton).toHaveAttribute("aria-expanded", "true");
+  expect(dataSection.querySelector('input[autocomplete="postal-code"]')).toBeInTheDocument();
+  const itemButton = screen.getByRole("button", { name: "Conferir itens" });
+  const itemSection = itemButton.parentElement!;
+  fireEvent.click(itemButton);
+  expect(itemButton).toHaveAttribute("aria-expanded", "true");
+  expect(itemSection.querySelector("table")).toBeInTheDocument();
+  expect(dataSection.querySelector('input[autocomplete="postal-code"]')).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar itens" }));
+  expect(itemSection.querySelector("table")).toBeNull();
+  const payButton = screen.getByRole("button", { name: "Pagamento e comprovantes" });
+  const paySection = payButton.parentElement!;
+  fireEvent.click(payButton);
+  expect(paySection).toHaveTextContent("Confirmar pagamento");
 });

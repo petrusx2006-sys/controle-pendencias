@@ -1152,6 +1152,82 @@ function ClientCard({
                 <Eye size={15} />
                 {showAddr ? "Ocultar dados" : "Mostrar dados"}
               </button>
+              {showAddr && (
+                <div className="cp-subsection">
+                  <div className="mb-3 flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-1 text-xs text-muted-foreground">
+                      Telefone
+                      <input
+                        className={`${input} w-36 py-0.5 text-xs`}
+                        inputMode="tel"
+                        autoComplete="tel"
+                        placeholder="(92) 98123-4567"
+                        value={c.telefone ?? ""}
+                        onChange={(e) => onChange({ ...c, telefone: formatPhone(e.target.value) })}
+                      />
+                    </label>
+                    {c.enviadoEm && (
+                      <span className="rounded-full border border-delivered-border bg-delivered px-2 py-0.5 text-xs text-delivered-foreground">
+                        Enviado pelo cliente em{" "}
+                        {new Date(c.enviadoEm).toLocaleString("pt-BR", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                      E-mail
+                      <input
+                        className={`${input} w-full`}
+                        type="email"
+                        value={c.email ?? ""}
+                        onChange={(e) => onChange({ ...c, email: e.target.value })}
+                      />
+                    </label>
+
+                    {(
+                      [
+                        ["nome_completo", "Nome completo (destinatário)", "text", "name"],
+                        ["cpf", "CPF", "numeric", "off"],
+                        ["cep", "CEP", "numeric", "postal-code"],
+                        ["rua", "Rua / Logradouro", "text", "address-line1"],
+                        ["numero", "Número", "text", "off"],
+                        ["bairro", "Bairro", "text", "off"],
+                        ["complemento", "Complemento", "text", "address-line2"],
+                        ["cidade", "Cidade", "text", "address-level2"],
+                        ["estado", "Estado / UF", "text", "address-level1"],
+                      ] as const
+                    ).map(([field, label, inputMode, autoComplete]) => (
+                      <label
+                        key={field}
+                        className={`flex min-w-0 flex-col gap-1 text-xs text-muted-foreground ${field === "rua" || field === "nome_completo" ? "col-span-2" : ""}`}
+                      >
+                        {label}
+                        <input
+                          className={`${input} w-full min-w-0`}
+                          inputMode={inputMode}
+                          autoComplete={autoComplete}
+                          value={c[field] ?? ""}
+                          placeholder={field === "cep" ? "00000-000" : undefined}
+                          onChange={(e) => {
+                            if (field !== "cep") return onChange({ ...c, [field]: e.target.value });
+                            const v = formatCep(e.target.value);
+                            onChange({ ...c, cep: v });
+                            void lookupCep(v);
+                          }}
+                        />
+                        {field === "cep" && cepMsg && (
+                          <span role="status" className="text-xs">
+                            {cepMsg}
+                          </span>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             <div>
               <strong>
@@ -1192,6 +1268,162 @@ function ClientCard({
                 <PackageOpen size={15} />
                 {detail === "items" ? "Ocultar itens" : "Conferir itens"}
               </button>
+              {detail === "items" && (
+                <div className="cp-subsection">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[480px] text-sm">
+                      <thead className="text-left text-xs text-muted-foreground">
+                        <tr>
+                          <th className="w-10 py-1">Entr.</th>
+                          <th>Produto</th>
+                          <th className="w-16">Qtd</th>
+                          <th className="w-28 text-right">Unit.</th>
+                          <th className="w-28 text-right">Subtotal</th>
+                          <th className="w-8" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {c.items.map((i) => {
+                          const p = products.find((x) => x.id === i.productId);
+                          const subtotal = lineTotal(i, p);
+                          const setItem = (patch: Partial<typeof i>) =>
+                            onChange({
+                              ...c,
+                              items: c.items.map((x) => (x.id === i.id ? { ...x, ...patch } : x)),
+                            });
+                          return (
+                            <tr
+                              key={i.id}
+                              className={`border-t border-border transition-colors ${i.delivered ? "bg-delivered text-delivered-foreground" : ""}`}
+                            >
+                              <td className="py-1.5">
+                                <input
+                                  type="checkbox"
+                                  className="h-4 w-4 accent-primary"
+                                  checked={i.delivered}
+                                  onChange={(e) => setItem({ delivered: e.target.checked })}
+                                />
+                              </td>
+                              <td className={i.delivered ? "line-through" : ""}>
+                                {i.sale && (
+                                  <span className="block text-xs text-muted-foreground">
+                                    {i.sale.kind === "single"
+                                      ? "Avulso"
+                                      : (i.sale.kind === "mix" ? "Box Mix " : "Box fechado ") +
+                                        i.sale.group}
+                                  </span>
+                                )}
+                                {i.sale?.name ?? p?.name ?? "Produto removido"}
+                                {p?.archived && (
+                                  <span className="text-destructive"> — conferir produto</span>
+                                )}
+                              </td>
+                              <td>
+                                <input
+                                  key={i.qty}
+                                  type="number"
+                                  min={1}
+                                  className={`${input} w-14`}
+                                  defaultValue={i.qty}
+                                  onFocus={(e) => e.target.select()}
+                                  onBlur={(e) => {
+                                    const n = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+                                    if (n !== i.qty) setItem({ qty: n });
+                                    else e.target.value = String(n);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") e.currentTarget.blur();
+                                  }}
+                                />
+                              </td>
+                              <td className="text-right">
+                                {i.sale ? (
+                                  i.sale.kind === "box" ? (
+                                    brl(i.sale.cents / 100) + " / box"
+                                  ) : (
+                                    brl(i.sale.cents / 100)
+                                  )
+                                ) : p?.price == null ? (
+                                  <span className="text-destructive">a definir</span>
+                                ) : (
+                                  brl(p.price)
+                                )}
+                              </td>
+                              <td className="text-right">
+                                {subtotal == null ? "—" : brl(subtotal)}
+                              </td>
+                              <td className="text-right">
+                                <button
+                                  className="text-muted-foreground hover:text-destructive"
+                                  onClick={() =>
+                                    onChange({ ...c, items: c.items.filter((x) => x.id !== i.id) })
+                                  }
+                                >
+                                  ✕
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                    <select
+                      className={`${input} flex-1 min-w-40`}
+                      value={pid}
+                      onChange={(e) => setPid(e.target.value)}
+                    >
+                      {products
+                        .filter((p) => !p.archived)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      className={`${input} w-16`}
+                      value={qty}
+                      onChange={(e) => setQty(e.target.value)}
+                    />
+                    <button
+                      className={btnGhost}
+                      onClick={() =>
+                        pid &&
+                        onChange({
+                          ...c,
+                          items: [
+                            ...c.items,
+                            {
+                              id: uid(),
+                              productId: pid,
+                              qty: Math.max(1, Number(qty) || 1),
+                              delivered: false,
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      + Adicionar item
+                    </button>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-end gap-4">
+                    <div className="ml-auto text-right text-sm">
+                      <div className="text-lg font-semibold">{brl(t.total)}</div>
+                      {t.pendentes > 0 && (
+                        <div className="text-xs text-destructive">
+                          {t.pendentes} item(ns) sem preço
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
             <div>
               <strong>
@@ -1206,6 +1438,43 @@ function ClientCard({
                 <Paperclip size={15} />
                 {detail === "pay" ? "Ocultar pagamento" : "Pagamento e comprovantes"}
               </button>
+              {detail === "pay" && (
+                <div className="cp-subsection">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-xs text-muted-foreground">
+                      Pagamento: {c.paymentStatus === "confirmed" ? "confirmado" : "pendente"}
+                    </span>
+                    <button
+                      className={btnGhost}
+                      onClick={() => {
+                        if (c.cancelled) return;
+                        const next = c.paymentStatus === "confirmed" ? "pending" : "confirmed";
+                        if (
+                          confirm(
+                            next === "confirmed"
+                              ? "Confirmar o pagamento deste pedido?"
+                              : "Desfazer a confirmação do pagamento?",
+                          )
+                        )
+                          onChange({ ...c, paymentStatus: next });
+                      }}
+                    >
+                      {c.paymentStatus === "confirmed"
+                        ? "Desfazer confirmação"
+                        : "Confirmar pagamento"}
+                    </button>
+                    <label className="flex flex-col gap-1 text-xs">
+                      Forma de pagamento
+                      <input
+                        className={input}
+                        value={c.paymentMethod ?? ""}
+                        onChange={(e) => onChange({ ...c, paymentMethod: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                  <Receipts clientId={c.id} />
+                </div>
+              )}
             </div>
           </div>
           <div className="cp-actions">
@@ -1320,269 +1589,6 @@ function ClientCard({
               <Button type="button" variant="destructive" size="sm" onClick={onDelete}>
                 Excluir ficha
               </Button>
-            </div>
-          )}
-          {detail === "pay" && (
-            <div className="cp-subsection">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs text-muted-foreground">
-                  Pagamento: {c.paymentStatus === "confirmed" ? "confirmado" : "pendente"}
-                </span>
-                <button
-                  className={btnGhost}
-                  onClick={() => {
-                    if (c.cancelled) return;
-                    const next = c.paymentStatus === "confirmed" ? "pending" : "confirmed";
-                    if (
-                      confirm(
-                        next === "confirmed"
-                          ? "Confirmar o pagamento deste pedido?"
-                          : "Desfazer a confirmação do pagamento?",
-                      )
-                    )
-                      onChange({ ...c, paymentStatus: next });
-                  }}
-                >
-                  {c.paymentStatus === "confirmed" ? "Desfazer confirmação" : "Confirmar pagamento"}
-                </button>
-                <label className="flex flex-col gap-1 text-xs">
-                  Forma de pagamento
-                  <input
-                    className={input}
-                    value={c.paymentMethod ?? ""}
-                    onChange={(e) => onChange({ ...c, paymentMethod: e.target.value })}
-                  />
-                </label>
-              </div>
-              <Receipts clientId={c.id} />
-            </div>
-          )}
-          {showAddr && (
-            <div className="cp-subsection">
-              <div className="mb-3 flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                  Telefone
-                  <input
-                    className={`${input} w-36 py-0.5 text-xs`}
-                    inputMode="tel"
-                    autoComplete="tel"
-                    placeholder="(92) 98123-4567"
-                    value={c.telefone ?? ""}
-                    onChange={(e) => onChange({ ...c, telefone: formatPhone(e.target.value) })}
-                  />
-                </label>
-                {c.enviadoEm && (
-                  <span className="rounded-full border border-delivered-border bg-delivered px-2 py-0.5 text-xs text-delivered-foreground">
-                    Enviado pelo cliente em{" "}
-                    {new Date(c.enviadoEm).toLocaleString("pt-BR", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </span>
-                )}
-              </div>
-              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-                  E-mail
-                  <input
-                    className={`${input} w-full`}
-                    type="email"
-                    value={c.email ?? ""}
-                    onChange={(e) => onChange({ ...c, email: e.target.value })}
-                  />
-                </label>
-
-                {(
-                  [
-                    ["nome_completo", "Nome completo (destinatário)", "text", "name"],
-                    ["cpf", "CPF", "numeric", "off"],
-                    ["cep", "CEP", "numeric", "postal-code"],
-                    ["rua", "Rua / Logradouro", "text", "address-line1"],
-                    ["numero", "Número", "text", "off"],
-                    ["bairro", "Bairro", "text", "off"],
-                    ["complemento", "Complemento", "text", "address-line2"],
-                    ["cidade", "Cidade", "text", "address-level2"],
-                    ["estado", "Estado / UF", "text", "address-level1"],
-                  ] as const
-                ).map(([field, label, inputMode, autoComplete]) => (
-                  <label
-                    key={field}
-                    className={`flex min-w-0 flex-col gap-1 text-xs text-muted-foreground ${field === "rua" || field === "nome_completo" ? "col-span-2" : ""}`}
-                  >
-                    {label}
-                    <input
-                      className={`${input} w-full min-w-0`}
-                      inputMode={inputMode}
-                      autoComplete={autoComplete}
-                      value={c[field] ?? ""}
-                      placeholder={field === "cep" ? "00000-000" : undefined}
-                      onChange={(e) => {
-                        if (field !== "cep") return onChange({ ...c, [field]: e.target.value });
-                        const v = formatCep(e.target.value);
-                        onChange({ ...c, cep: v });
-                        void lookupCep(v);
-                      }}
-                    />
-                    {field === "cep" && cepMsg && (
-                      <span role="status" className="text-xs">
-                        {cepMsg}
-                      </span>
-                    )}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-          {detail === "items" && (
-            <div className="cp-subsection">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[480px] text-sm">
-                  <thead className="text-left text-xs text-muted-foreground">
-                    <tr>
-                      <th className="w-10 py-1">Entr.</th>
-                      <th>Produto</th>
-                      <th className="w-16">Qtd</th>
-                      <th className="w-28 text-right">Unit.</th>
-                      <th className="w-28 text-right">Subtotal</th>
-                      <th className="w-8" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {c.items.map((i) => {
-                      const p = products.find((x) => x.id === i.productId);
-                      const subtotal = lineTotal(i, p);
-                      const setItem = (patch: Partial<typeof i>) =>
-                        onChange({
-                          ...c,
-                          items: c.items.map((x) => (x.id === i.id ? { ...x, ...patch } : x)),
-                        });
-                      return (
-                        <tr
-                          key={i.id}
-                          className={`border-t border-border transition-colors ${i.delivered ? "bg-delivered text-delivered-foreground" : ""}`}
-                        >
-                          <td className="py-1.5">
-                            <input
-                              type="checkbox"
-                              className="h-4 w-4 accent-primary"
-                              checked={i.delivered}
-                              onChange={(e) => setItem({ delivered: e.target.checked })}
-                            />
-                          </td>
-                          <td className={i.delivered ? "line-through" : ""}>
-                            {i.sale && (
-                              <span className="block text-xs text-muted-foreground">
-                                {i.sale.kind === "single"
-                                  ? "Avulso"
-                                  : (i.sale.kind === "mix" ? "Box Mix " : "Box fechado ") +
-                                    i.sale.group}
-                              </span>
-                            )}
-                            {i.sale?.name ?? p?.name ?? "Produto removido"}
-                            {p?.archived && (
-                              <span className="text-destructive"> — conferir produto</span>
-                            )}
-                          </td>
-                          <td>
-                            <input
-                              key={i.qty}
-                              type="number"
-                              min={1}
-                              className={`${input} w-14`}
-                              defaultValue={i.qty}
-                              onFocus={(e) => e.target.select()}
-                              onBlur={(e) => {
-                                const n = Math.max(1, Math.floor(Number(e.target.value)) || 1);
-                                if (n !== i.qty) setItem({ qty: n });
-                                else e.target.value = String(n);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") e.currentTarget.blur();
-                              }}
-                            />
-                          </td>
-                          <td className="text-right">
-                            {i.sale ? (
-                              i.sale.kind === "box" ? (
-                                brl(i.sale.cents / 100) + " / box"
-                              ) : (
-                                brl(i.sale.cents / 100)
-                              )
-                            ) : p?.price == null ? (
-                              <span className="text-destructive">a definir</span>
-                            ) : (
-                              brl(p.price)
-                            )}
-                          </td>
-                          <td className="text-right">{subtotal == null ? "—" : brl(subtotal)}</td>
-                          <td className="text-right">
-                            <button
-                              className="text-muted-foreground hover:text-destructive"
-                              onClick={() =>
-                                onChange({ ...c, items: c.items.filter((x) => x.id !== i.id) })
-                              }
-                            >
-                              ✕
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                <select
-                  className={`${input} flex-1 min-w-40`}
-                  value={pid}
-                  onChange={(e) => setPid(e.target.value)}
-                >
-                  {products
-                    .filter((p) => !p.archived)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  className={`${input} w-16`}
-                  value={qty}
-                  onChange={(e) => setQty(e.target.value)}
-                />
-                <button
-                  className={btnGhost}
-                  onClick={() =>
-                    pid &&
-                    onChange({
-                      ...c,
-                      items: [
-                        ...c.items,
-                        {
-                          id: uid(),
-                          productId: pid,
-                          qty: Math.max(1, Number(qty) || 1),
-                          delivered: false,
-                        },
-                      ],
-                    })
-                  }
-                >
-                  + Adicionar item
-                </button>
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-end gap-4">
-                <div className="ml-auto text-right text-sm">
-                  <div className="text-lg font-semibold">{brl(t.total)}</div>
-                  {t.pendentes > 0 && (
-                    <div className="text-xs text-destructive">{t.pendentes} item(ns) sem preço</div>
-                  )}
-                </div>
-              </div>
             </div>
           )}
           <OrderHistory history={c.history ?? []} />

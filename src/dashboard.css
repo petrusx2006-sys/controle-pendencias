@@ -1591,3 +1591,8 @@
     justify-content: center;
   }
 }
+
+.cp-fields > div > .cp-subsection {
+  width: 100%;
+  min-width: 0;
+}
