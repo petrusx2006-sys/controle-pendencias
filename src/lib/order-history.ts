@@ -35,7 +35,8 @@ export function withoutHistory(client: Client) {
   return fields;
 }
 function settings(data: Data) {
-  return { ...data, rounds: data.rounds.map(({ clients: _clients, ...rest }) => rest) };
+  const { inventory: _inventory, ...rest } = data;
+  return { ...rest, rounds: data.rounds.map(({ clients: _clients, ...rest }) => rest) };
 }
 
 export function changeSet(before: Data | null, next: Data, removed: string[]): ChangeSet {

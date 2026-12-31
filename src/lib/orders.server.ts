@@ -25,7 +25,7 @@ export async function snapshot() {
 }
 
 // Escrita condicional: uma aba aberta antes da compra não pode substituir a nova ficha.
-async function commit(state: Data, version: string | undefined) {
+export async function commit(state: Data, version: string | undefined) {
   const updated_at = new Date(
     Math.max(Date.now(), version ? Date.parse(version) + 1 : 0),
   ).toISOString();
@@ -100,6 +100,9 @@ export async function savePanel(
       if (revision(previous) !== base && !(deleted.has(id) && !previous)) return conflict;
     }
     const next = structuredClone(changes.settings || !state ? local : state);
+    // O estoque é atualizado apenas pelo servidor, nunca pela cópia de uma aba.
+    if (state?.inventory) next.inventory = state.inventory;
+    else delete next.inventory;
     // Mesmo ao editar a tabela de produtos, começar com as fichas atuais do banco.
     for (const round of state?.rounds ?? []) {
       if (!next.rounds.some((r) => r.id === round.id)) next.rounds.push(round);
@@ -120,6 +123,17 @@ export async function savePanel(
         const index = target.clients.findIndex((c) => c.id === raw.id);
         if (previous && index < 0) return conflict;
         const client = withoutHistory(raw);
+        // Itens já liberados não podem ser removidos ou reduzidos sem devolução.
+        const releases = state?.inventory?.releases ?? {};
+        for (const old of previous?.items ?? []) {
+          const released = releases[previous!.id]?.[old.id] ?? 0;
+          const current = client.items.find((item) => item.id === old.id);
+          if (
+            released &&
+            (!current || current.productId !== old.productId || current.qty < released)
+          )
+            return conflict;
+        }
         const action = description(previous, client);
         if (!action) continue;
         const update = record(previous ?? client, author, action, "order");

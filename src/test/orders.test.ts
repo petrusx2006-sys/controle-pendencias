@@ -203,3 +203,25 @@ it("preserva o autor e a hora do servidor, inclusive com edições simultâneas"
   await savePanel(copy, [], { edits: [], settings: true }, "Teste");
   expect(state.rounds[0]!.clients[0]!.history).toEqual(one!.history);
 });
+
+it("protege o estoque contra abas antigas e impede reduzir itens já liberados", async () => {
+  state.rounds[0]!.clients = [
+    { id: "c", name: "Cliente", items: [{ id: "i", productId: "a", qty: 10, delivered: false }] },
+  ];
+  state.inventory = {
+    balances: { a: 4 },
+    releases: { c: { i: 6 } },
+    movements: [],
+    operations: [],
+  };
+  const base = structuredClone(state);
+  const old = structuredClone(state);
+  old.inventory!.balances["a"] = 999;
+  old.rounds[0]!.products[0]!.name = "Atualizado";
+  await savePanel(old, [], changeSet(base, old, []), "Ana");
+  expect(state.inventory?.balances["a"]).toBe(4);
+  const edited = structuredClone(state);
+  edited.rounds[0]!.clients[0]!.items[0]!.qty = 5;
+  expect((await savePanel(edited, [], changeSet(state, edited, []), "Ana")).conflict).toBe(true);
+  expect(state.rounds[0]!.clients[0]!.items[0]!.qty).toBe(10);
+});

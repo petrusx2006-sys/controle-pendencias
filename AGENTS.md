@@ -19,3 +19,4 @@
 - Keep organizer client filtering in a browser-safe search helper that normalizes phone and CPF digits, so formatted and unformatted queries behave consistently without extra data requests.
 - Client-link share images use a dedicated 1200×630 CDN logo rendition in leaf-route metadata with an absolute published-origin URL so messaging crawlers can fetch a small image without reading private client data.
 
+- Inventory, movements, release counts, and request identifiers are stored in the private app_state row. All inventory operations use the same conditional update as orders and must be applied only by authenticated server functions. Preserve server-side inventory during panel saves and never expose it through public customer routes. Release quantities are individual units and do not mark delivery. Reversals require a reason.

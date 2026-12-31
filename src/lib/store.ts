@@ -64,7 +64,27 @@ export type Round = {
   pix?: string | undefined;
   extrasOpen?: boolean | undefined;
 };
+export type InventoryMovement = {
+  id: string;
+  at: string;
+  author: string;
+  productId: string;
+  productName: string;
+  delta: number;
+  kind: "adjustment" | "release" | "return";
+  clientId?: string;
+  clientName?: string;
+  itemId?: string;
+  reason?: string;
+};
+export type Inventory = {
+  balances: Record<string, number>;
+  releases: Record<string, Record<string, number>>;
+  movements: InventoryMovement[];
+  operations: string[];
+};
 export type Data = {
+  inventory?: Inventory;
   rounds: Round[];
   orderPhone?: string;
   importedRounds?: string[];

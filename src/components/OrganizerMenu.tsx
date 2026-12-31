@@ -4,6 +4,7 @@ import {
   ClipboardList,
   PanelLeft,
   Boxes,
+  PackageCheck,
   UserPlus,
   Link2,
   Settings2,
@@ -17,6 +18,7 @@ type Props = {
   onOrders: () => void;
   onAddClient: () => void;
   onProducts: () => void;
+  onInventory?: () => void;
   onShop?: () => void;
   onSettings?: () => void;
   section?: string;
@@ -30,6 +32,7 @@ export function OrganizerMenu({
   onOrders,
   onAddClient,
   onProducts,
+  onInventory,
   onShop,
   onSettings,
   section = "orders",
@@ -45,6 +48,7 @@ export function OrganizerMenu({
     { id: "orders", label: "Pedidos", icon: ClipboardList, action: onOrders },
     { id: "add", label: "Adicionar clientes", icon: UserPlus, action: onAddClient },
     { id: "products", label: "Tabela de produtos", icon: Boxes, action: onProducts },
+    { id: "inventory", label: "Estoque", icon: PackageCheck, action: onInventory ?? onProducts },
     { id: "shop", label: "Pedidos pelo link", icon: Link2, action: onShop ?? onOrders },
     { id: "settings", label: "Configurações", icon: Settings2, action: onSettings ?? onOrders },
   ];

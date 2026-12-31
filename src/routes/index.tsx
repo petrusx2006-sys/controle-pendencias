@@ -1,3 +1,4 @@
+import { InventoryPanel, ReleaseStock } from "@/components/Inventory";
 import { OrderHistory } from "@/components/OrderHistory";
 import type { Identity } from "@/lib/account";
 import { appName, appIcon, brandMeta } from "@/lib/site-brand";
@@ -281,7 +282,9 @@ function OrganizerPanel({
   const [month, setMonth] = useState("");
   const [lastAddedId, setLastAddedId] = useState("");
   const [period, setPeriod] = useState("pendentes");
-  const [section, setSection] = useState<"orders" | "products" | "shop" | "settings">("orders");
+  const [section, setSection] = useState<"orders" | "products" | "inventory" | "shop" | "settings">(
+    "orders",
+  );
   const [clientOpen, setClientOpen] = useState(false);
 
   if (!data)
@@ -300,6 +303,7 @@ function OrganizerPanel({
   const title = {
     orders: "Pedidos",
     products: "Tabela de produtos",
+    inventory: "Controle de estoque",
     settings: "Configurações",
     shop: "Pedidos pelo link",
   }[section];
@@ -354,6 +358,7 @@ function OrganizerPanel({
         onOrders={() => setSection("orders")}
         onAddClient={() => setClientOpen(true)}
         onProducts={() => setSection("products")}
+        onInventory={() => setSection("inventory")}
         onShop={() => setSection("shop")}
         onSettings={() => setSection("settings")}
       />
@@ -455,6 +460,8 @@ function OrganizerPanel({
               status={status}
               onSave={(orderPhone) => setData({ ...data, orderPhone })}
             />
+          ) : section === "inventory" ? (
+            <InventoryPanel products={data.rounds.flatMap((round) => round.products)} />
           ) : section === "products" ? (
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -488,6 +495,7 @@ function OrganizerPanel({
             <RoundView
               key={lastAddedId}
               data={data}
+              stockDisabled={status !== "saved"}
               setData={setData}
               deleteClient={deleteClient}
               period={period}
@@ -619,6 +627,7 @@ function Products({
 
 export function RoundView({
   data,
+  stockDisabled = false,
   setData,
   deleteClient,
   period,
@@ -628,6 +637,7 @@ export function RoundView({
   onAdd,
 }: {
   data: Data;
+  stockDisabled?: boolean;
   setData: (d: Data) => void;
   deleteClient: (roundId: string, clientId: string) => void;
   period: string;
@@ -914,6 +924,7 @@ export function RoundView({
               )}
               <ClientCard
                 entry={entry}
+                stockDisabled={stockDisabled}
                 onChange={(changed) => updateClient(round.id, changed)}
                 selected={selected.includes(selectionKey)}
                 onSelect={(checked) =>
@@ -1001,12 +1012,14 @@ export function RoundView({
 
 function ClientCard({
   entry,
+  stockDisabled,
   onChange,
   onDelete,
   selected,
   onSelect,
 }: {
   entry: OrderEntry;
+  stockDisabled: boolean;
   onChange: (c: Client) => void;
   onDelete: () => void;
   selected: boolean;
@@ -1560,6 +1573,7 @@ function ClientCard({
               </Button>
             </div>
           )}
+          <ReleaseStock client={c} products={products} disabled={stockDisabled} />
           <OrderHistory history={c.history ?? []} />
         </div>
       )}
