@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findMatchingProduct, findProductCandidates, productAliasKey, rememberProductAliases } from "@/lib/product-match";
+import {
+  findMatchingProduct,
+  findProductCandidates,
+  productAliasKey,
+  rememberProductAliases,
+} from "@/lib/product-match";
 import type { Product } from "@/lib/store";
 const products: Product[] = [
   { id: "generic", name: "RETATRUTIDA 60mg", price: 191.9 },
@@ -28,12 +33,19 @@ describe("correspondência com o catálogo", () => {
     expect(findMatchingProduct("RETATRUTIDE 60MG", products)?.id).toBe("generic");
     expect(findMatchingProduct("BCP 157 10mg", products)?.id).toBe("bpc");
     expect(findMatchingProduct("Klow 80mg", products)?.id).toBe("klow");
-    expect(findMatchingProduct("Box Mix 1 · Retatrutida · 60 mg (ampola)", products)?.id).toBe("generic");
-    expect(findMatchingProduct("Box Mix 1 · RITA (retatrutida) · 60 mg (ampola)", products)?.id).toBe("brand");
+    expect(findMatchingProduct("Box Mix 1 · Retatrutida · 60 mg (ampola)", products)?.id).toBe(
+      "generic",
+    );
+    expect(
+      findMatchingProduct("Box Mix 1 · RITA (retatrutida) · 60 mg (ampola)", products)?.id,
+    ).toBe("brand");
   });
   it("sugere opções sem escolher uma dosagem desconhecida", () => {
     expect(findProductCandidates("tesa", products).map((p) => p.id)).toEqual(["tesa10", "tesa20"]);
-    expect(findProductCandidates("tirze", products).map((p) => p.id)).toEqual(["tirze20", "tirze60"]);
+    expect(findProductCandidates("tirze", products).map((p) => p.id)).toEqual([
+      "tirze20",
+      "tirze60",
+    ]);
     expect(findMatchingProduct("BCP 157", products)).toBeUndefined();
     expect(findProductCandidates("BCP 157", products).map((p) => p.id)).toEqual(["bpc"]);
     expect(findMatchingProduct("reta 60mg marca desconhecida", products)).toBeUndefined();
@@ -41,23 +53,48 @@ describe("correspondência com o catálogo", () => {
   it("reutiliza uma associação confirmada somente para o nome completo e a dosagem informada", () => {
     const product = products[0]!;
     const key = productAliasKey("nome escolhido 60mg", product)!;
-    const learned = rememberProductAliases({}, [
-      { name: "nome escolhido 60mg", productId: product.id, learnAlias: true },
-      { name: "incerto", productId: product.id, learnAlias: true },
-      { name: "não confirmado 60mg", productId: product.id },
-    ], products);
+    const learned = rememberProductAliases(
+      {},
+      [
+        { name: "nome escolhido 60mg", productId: product.id, learnAlias: true },
+        { name: "incerto", productId: product.id, learnAlias: true },
+        { name: "não confirmado 60mg", productId: product.id },
+      ],
+      products,
+    );
     expect(learned).toEqual({ [key]: { productId: product.id, productName: "retatrutida 60mg" } });
     expect(findMatchingProduct("NOME ESCOLHIDO 60 mg", products, learned)?.id).toBe("generic");
     expect(findMatchingProduct("nome escolhido 20mg", products, learned)).toBeUndefined();
     expect(productAliasKey("nome escolhido", product)).toBeUndefined();
     expect(productAliasKey("nome escolhido 20mg", product)).toBeUndefined();
     expect(productAliasKey("nome escolhido 60mg box com 10", product)).toBeUndefined();
-    expect(findMatchingProduct("nome escolhido 60mg", [{ ...product, archived: true }], learned)).toBeUndefined();
-    expect(findMatchingProduct("nome escolhido 60mg", [{ ...product, name: "Outro produto 60mg" }], learned)).toBeUndefined();
+    expect(
+      findMatchingProduct("nome escolhido 60mg", [{ ...product, archived: true }], learned),
+    ).toBeUndefined();
+    expect(
+      findMatchingProduct(
+        "nome escolhido 60mg",
+        [{ ...product, name: "Outro produto 60mg" }],
+        learned,
+      ),
+    ).toBeUndefined();
   });
   it("não adivinha dosagens ou quantidades de caixas", () => {
     expect(findMatchingProduct("tesa", products)).toBeUndefined();
     expect(findMatchingProduct("tesa 5mg", products)).toBeUndefined();
-    expect(findMatchingProduct("Box Mix 1 · RITA (retatrutida) · 60 mg · box com 10 (ampola)", products)).toBeUndefined();
+    expect(
+      findMatchingProduct("Box Mix 1 · RITA (retatrutida) · 60 mg · box com 10 (ampola)", products),
+    ).toBeUndefined();
   });
+});
+
+it("reconhece BB como BPC157 + TB500 20mg com ou sem dose e evita escolhas ambíguas", () => {
+  const combo: Product = { id: "combo", name: "BPC157 + TB500 20mg", price: 10 };
+  const other: Product = { id: "other", name: "BPC157 + TB500 10mg", price: 9 };
+  expect(findMatchingProduct("BB", [...products, combo, other])?.id).toBe("combo");
+  expect(findMatchingProduct("bb 20 mg", [...products, combo])?.id).toBe("combo");
+  expect(findMatchingProduct("bb 10mg", [...products, combo, other])).toBeUndefined();
+  expect(findMatchingProduct("BB", [...products, { ...combo, archived: true }])).toBeUndefined();
+  expect(findMatchingProduct("BB", [combo, { ...combo, id: "duplicate" }])).toBeUndefined();
+  expect(findMatchingProduct("BB box com 10", [combo])).toBeUndefined();
 });
