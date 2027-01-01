@@ -46,6 +46,19 @@ export function findProductCandidates(name: string, products: Product[]): Produc
     .replace(/\b(?:ampola|ampolas|vial|viais|frasco|frascos)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  // Água e água bac se referem à água bacteriostática. Volumes diferentes exigem escolha.
+  if (key === "agua" || key === "agua bac") {
+    return available.filter((p) => {
+      const target = norm(p.name);
+      const targetDoses = doses(target);
+      return (
+        /^agua bacteriostatica\b/.test(target) &&
+        (!sourceDoses.length ||
+          (sourceDoses.length === targetDoses.length &&
+            sourceDoses.every((d, i) => d === targetDoses[i])))
+      );
+    });
+  }
   // BB é uma sigla específica para esta combinação e dosagem, inclusive sem dose no texto.
   if (key === "bb") {
     if (sourceDoses.length && (sourceDoses.length !== 1 || sourceDoses[0] !== "20mg")) return [];
@@ -129,6 +142,11 @@ export function findMatchingProduct(
   const source = norm(name);
   // Uma caixa inteira pode exigir conversão de quantidades: pedir conferência.
   if (/\b(?:box|caixa) com 10\b/.test(source)) return undefined;
+  // Prioriza a definição da equipe mesmo se houver outro produto chamado apenas "água".
+  if (/^agua(?: bac)?(?: \d+(?:mg|ui|ml))?$/.test(source)) {
+    const candidates = findProductCandidates(name, available);
+    return candidates.length === 1 ? candidates[0] : undefined;
+  }
   const exact = available.filter((p) => norm(p.name) === source);
   if (exact.length === 1) return exact[0];
   if (!doses(source).length) {

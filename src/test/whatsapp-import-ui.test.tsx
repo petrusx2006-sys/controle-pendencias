@@ -187,3 +187,24 @@ it("identifica BB como a combinação da tabela no cadastro da ficha", () => {
     expect.any(String),
   );
 });
+
+it("reconhece água bac na ficha como a água bacteriostática do catálogo", () => {
+  const products = [
+    { id: "water3", name: "Água Bacteriostática 3ml", price: 10 },
+    { id: "other", name: "Águas para peptídeos", price: 5 },
+  ];
+  const save = vi.fn();
+  render(<WhatsappImport onSave={save} onSaveName={vi.fn()} products={products} />);
+  fireEvent.change(screen.getByLabelText(/novo cliente/i), {
+    target: { value: "NOME: Cliente Teste\nPEDIDO:\n2 água bac" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^adicionar cliente$/i }));
+  expect(screen.getByLabelText("Produto da tabela")).toHaveValue("water3");
+  fireEvent.click(screen.getByRole("button", { name: /cadastrar cliente e pedido/i }));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      items: [expect.objectContaining({ productId: "water3", quantity: 2 })],
+    }),
+    expect.any(String),
+  );
+});

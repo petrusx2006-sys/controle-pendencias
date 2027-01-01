@@ -98,3 +98,22 @@ it("reconhece BB como BPC157 + TB500 20mg com ou sem dose e evita escolhas ambí
   expect(findMatchingProduct("BB", [combo, { ...combo, id: "duplicate" }])).toBeUndefined();
   expect(findMatchingProduct("BB box com 10", [combo])).toBeUndefined();
 });
+
+it("reconhece água e água bac como água bacteriostática, respeitando o volume", () => {
+  const water: Product = { id: "water3", name: "Água Bacteriostática 3ml", price: 10 };
+  const other: Product = { id: "peptide", name: "Águas para peptídeos", price: 5 };
+  const generic: Product = { id: "genericwater", name: "Água", price: 5 };
+  const larger: Product = { id: "water10", name: "Água Bacteriostática 10ml", price: 15 };
+  expect(findMatchingProduct("água", [other, water])?.id).toBe("water3");
+  expect(findMatchingProduct("agua bac", [generic, water])?.id).toBe("water3");
+  expect(findMatchingProduct("ÁGUA BAC 3 ML", [other, water, larger])?.id).toBe("water3");
+  expect(findMatchingProduct("água", [water, larger])).toBeUndefined();
+  expect(findProductCandidates("água", [water, larger]).map((p) => p.id)).toEqual([
+    "water3",
+    "water10",
+  ]);
+  expect(findMatchingProduct("água bac 5ml", [water, larger])).toBeUndefined();
+  expect(findMatchingProduct("água", [{ ...water, archived: true }, other])).toBeUndefined();
+  expect(findMatchingProduct("Águas para peptídeos", [other, water])?.id).toBe("peptide");
+  expect(findMatchingProduct("água box com 10", [water])).toBeUndefined();
+});
